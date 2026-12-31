@@ -1,12 +1,12 @@
 import * as db from './store.js';
-import {day, iso, dt, pl, phase, stores, sname, usuals, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
+import {day, iso, dt, pl, phase, stores, sname, usuals, orderFrom, inOrder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
 import {art, cake, plate, I, pn, scene, skyTop} from './art.js';
 
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const fmt = (d, o) => d.toLocaleDateString('en-US', o), today = () => iso(day()), scol = s => `var(${stores.find(x => x[0] === s)?.[2]})`;
 const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 20);
 const list = c => [...db.raw[c]].map(([id, d]) => ({id, ...d}));
-const items = () => list('items').sort((a, b) => b.at - a.at), open = s => items().filter(i => i.s === s && !i.done);
+const items = () => list('items').sort((a, b) => b.at - a.at), mine = s => db.raw.usuals.get(s)?.o || [], open = s => inOrder(items().filter(i => i.s === s && !i.done), mine(s));
 const meals = () => list('meals').sort((a, b) => a.n.localeCompare(b.n)), meal = i => { const m = db.raw.meals.get(i); return m && {id: i, ...m}; };
 const plan = d => db.raw.plan.get(d)?.m, dinner = v => v === 'out' ? 'Eating out' : meal(v)?.n;
 const who = u => u && u !== db.uid() ? db.status.family?.names?.[u] : '';
@@ -40,14 +40,17 @@ const V = {
     if (!sname(s)) return V.lists();
     const all = items(), food = s !== 'hd' && s !== 'any', o = open(s), an = food ? open('any') : [], dn = inCart(s);
     const groups = s === 'hd' ? [...new Set(o.map(i => i.p || 'Everything else'))].sort() : [''];
-    const us = usuals(s, db.raw.usuals.get(s)?.n, all.filter(i => !i.done && (i.s === s || (food && i.s === 'any'))).map(i => i.n));
+    const listed = all.filter(i => !i.done && (i.s === s || (food && i.s === 'any'))).map(i => i.n), own = mine(s), has = new Set(listed.map(n => n.toLowerCase()));
+    const us = own.length ? own.filter(n => !has.has(n.toLowerCase())) : usuals(s, db.raw.usuals.get(s)?.n, listed);
+    const chip = (u, a) => `<button class="chip" data-a="${a}" data-s="${s}" data-n="${esc(u)}">${esc(u)}${a === 'hide' ? ' ×' : ''}</button>`;
     return head(scol(s), ['lists', 'Lists'], sname(s), s === 'any' ? 'These show on every grocery list until one of you buys them' : o.length || an.length ? `${o.length} to get${an.length ? `, plus ${an.length} from any store` : ''}` : 'All done here', art(s)) +
     `<div class="in"><form class="add" data-f="item" data-id="${s}"><input id="add" name="n" autocomplete="off" enterkeyhint="done" placeholder="${esc('Add to ' + sname(s))}" aria-label="${esc('Add to ' + sname(s))}"><button aria-label="Add">${I.plus}</button></form>
     ${groups.map(g => `${g ? `<h2 style="margin:26px 0 4px">${esc(g)}</h2>` : ''}<ul style="margin-top:8px">${o.filter(i => !g || (i.p || 'Everything else') === g).map(item).join('')}</ul>`).join('')}
-    ${!o.length ? '<p class="empty">Nothing on this list. Add something above, or tap a suggestion.</p>' : ''}
+    ${!o.length ? '<p class="empty">Nothing on this list. Add something above, or tap one below.</p>' : ''}
     ${an.length ? `<section class="sec"><h2>Any store</h2><p class="mute sm">Grab these if you see them. They clear from every list.</p><ul>${an.map(item).join('')}</ul></section>` : ''}
     ${dn.length ? `<section class="sec"><div class="sh"><h2>In the cart</h2><button class="txt" data-a="clear" data-s="${s}">Clear ${dn.length}</button></div><ul>${dn.map(item).join('')}</ul></section>` : ''}
-    ${us.length ? `<section class="sec"><div class="sh"><h2>${tidy ? 'Tap to stop suggesting' : 'Suggestions'}</h2><button class="txt" data-a="tidy">${tidy ? 'Done' : 'Edit'}</button></div><div class="chips">${us.map(u => `<button class="chip" data-a="${tidy ? 'hide' : 'usual'}" data-s="${s}" data-n="${esc(u)}">${esc(u)}${tidy ? ' ×' : ''}</button>`).join('')}</div></section>` : ''}</div>`;
+    ${own.length ? `<section class="sec"><div class="sh"><h2>Our usuals</h2><button class="txt" data-a="setUsuals" data-s="${s}">Edit</button></div>${us.length ? `<div class="chips">${us.map(u => chip(u, 'usual')).join('')}</div>${us.length > 1 ? `<button class="btn alt" style="margin-top:16px" data-a="allUsuals" data-s="${s}">Add all ${us.length}</button>` : ''}` : '<p class="mute">They’re all on the list.</p>'}</section>`
+    : `<section class="sec">${us.length ? `<div class="sh"><h2>${tidy ? 'Tap to stop suggesting' : 'Suggestions'}</h2><button class="txt" data-a="tidy">${tidy ? 'Done' : 'Edit'}</button></div><div class="chips">${us.map(u => chip(u, tidy ? 'hide' : 'usual')).join('')}</div>` : ''}<button class="btn alt" style="margin-top:16px" data-a="setUsuals" data-s="${s}">Use our own list</button></section>`}</div>`;
   },
   meals() {
     const days = [...Array(7)].map((_, i) => iso(day(i))), any = db.raw.meals.size;
@@ -202,6 +205,14 @@ const X = {
   editItem(e) { const i = db.raw.items.get(e.id); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], i, 'Save', v => act([{c: 'items', id: e.id, up: v}], 'Saved'), () => act([{c: 'items', id: e.id, del: true}], 'Deleted ' + i.n)); },
   usual(e) { const l = [{s: e.s, n: e.n, q: '', p: '', done: false}]; act(addOps(l), 'Added ' + e.n); learn(l); },
   tidy() { tidy = !tidy; render(); }, hide(e) { db.usual(e.s, [e.n], null); soon(); },
+  allUsuals(e) { const has = new Set(items().filter(i => !i.done && (i.s === e.s || (i.s === 'any' && e.s !== 'hd'))).map(i => i.n.toLowerCase())), l = mine(e.s).filter(n => !has.has(n.toLowerCase())).map(n => ({s: e.s, n, q: '', p: '', done: false})); act(addOps(l), 'Added ' + pl(l.length, 'item')); },
+  setUsuals(e) {
+    sheet('Our usuals at ' + sname(e.s), [F('o', 'One per line, in the order you walk the store', {area: 1, ph: 'Eggs\nButter\nPaper towels'})], {o: mine(e.s).join('\n')}, 'Save', v => {
+      const o = orderFrom(v.o), has = db.raw.usuals.has(e.s);
+      if (o.length || has) act([{c: 'usuals', id: e.s, ...(has ? {up: {o: o.length ? o : undefined}} : {set: {o}})}], o.length ? `Saved ${pl(o.length, 'usual')}` : 'Back to suggestions');
+    });
+    $('f-o').style.minHeight = '38vh';
+  },
   clear(e) { const d = inCart(e.s); act(d.map(i => ({c: 'items', id: i.id, del: true})), 'Cleared the cart'); },
   tag(e) { tag = e.t; render(); },
   starters() { act(starterMeals.map(m => ({c: 'meals', id: newId(), set: {...m, note: ''}})), 'Added eight dinners'); },

@@ -18,6 +18,13 @@ export function usuals(store, counts = {}, taken = []) {
   return [...mine, ...starterUsuals[store].filter(n => counts[n] !== null)].filter(n => { const k = n.toLowerCase(); if (no.has(k) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 12);
 }
 
+/* a family's own usuals for one store: one per line, in the order you walk the store */
+export function orderFrom(text) {
+  const seen = new Set();
+  return text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 200);
+}
+export const inOrder = (items, order = []) => { const at = new Map(order.map((n, i) => [n.toLowerCase(), i])), r = i => at.get(i.n.toLowerCase()) ?? order.length; return [...items].sort((a, b) => r(a) - r(b)); };
+
 /* one ingredient per line: name, amount, store */
 export const toLines = g => g.map(x => [x.n, x.q, x.s === 'pantry' ? 'Pantry' : sname(x.s)].filter(Boolean).join(', ')).join('\n');
 export const fromLines = t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => {

@@ -73,6 +73,7 @@ textarea{min-height:120px;resize:vertical}input::placeholder,textarea::placehold
 .days :checked+span{background:var(--b1);border-color:var(--b1);color:#fff}.days :focus-visible+span{outline:3px solid var(--sky);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:8px 15px;border-radius:12px;background:var(--b5);color:var(--lit);font-weight:500}
+.at{min-height:36px;padding:5px 12px;border-radius:10px;font-size:14px;flex:none}
 .chip[aria-pressed=true]{background:var(--b1);color:#fff}
 .kidbar{display:flex;align-items:center;gap:4px;margin:0 -12px 22px 0}
 .who{display:flex;flex:1;min-width:0;gap:4px;padding:5px;border-radius:20px;background:#0b299f;overflow-x:auto;scrollbar-width:none}

@@ -50,11 +50,22 @@ const V = {
     const chip = (u, a) => `<button class="chip" data-a="${a}" data-s="${s}" data-n="${esc(u)}">${esc(u)}${a === 'hide' ? ' ×' : ''}</button>`;
     return head(scol(s), ['lists', 'Lists'], sname(s), o.length ? `${o.length} to get` : 'All done here', art(s)) +
     `<div class="in"><form class="add" data-f="item" data-id="${s}"><input id="add" name="n" autocomplete="off" enterkeyhint="done" placeholder="${esc('Add to ' + sname(s))}" aria-label="${esc('Add to ' + sname(s))}"><button aria-label="Add">${I.plus}</button></form>
+    ${o.length ? `<button class="btn" style="margin-top:14px" data-go="shop-${s}">Start shopping</button>` : ''}
     ${groups.map(g => `${g ? `<h2 style="margin:26px 0 4px">${esc(g)}</h2>` : ''}<ul data-list="${s}" style="margin-top:8px">${o.filter(i => !g || (i.p || 'Everything else') === g).map(item).join('')}</ul>`).join('')}
     ${!o.length ? '<p class="empty">Nothing on this list. Add something above, or tap one below.</p>' : ''}
     ${dn.length ? `<section class="sec"><div class="sh"><h2>In the cart</h2><button class="txt" data-a="clear" data-s="${s}">Clear ${dn.length}</button></div><ul>${dn.map(item).join('')}</ul></section>` : ''}
     ${own.length ? `<section class="sec"><div class="sh"><h2>Our usuals</h2><button class="txt" data-a="setUsuals" data-s="${s}">Edit</button></div>${us.length ? `${us.length > 1 ? `<button class="btn alt" style="margin:4px 0 14px" data-a="allUsuals" data-s="${s}">Add all ${us.length}</button>` : ''}<div class="chips">${us.map(u => chip(u, 'usual')).join('')}</div>` : '<p class="mute">They’re all on the list.</p>'}</section>${occasional()}`
     : `<section class="sec">${us.length ? `<div class="sh"><h2>${tidy ? 'Tap to stop suggesting' : 'Suggestions'}</h2><button class="txt" data-a="tidy">${tidy ? 'Done' : 'Edit'}</button></div><div class="chips">${us.map(u => chip(u, tidy ? 'hide' : 'usual')).join('')}</div>` : ''}<button class="btn alt" style="margin-top:16px" data-a="setUsuals" data-s="${s}">Use our own list</button></section>${some(s).length ? occasional() : ''}`}</div>`;
+  },
+  /* in the store: big rows, a tap checks one off, nothing else */
+  shop(s) {
+    if (!sname(s)) return V.lists();
+    const o = open(s), dn = inCart(s), groups = s === 'hd' ? [...new Set(o.map(i => i.p || 'Everything else'))].sort() : [''];
+    const big = i => { const n = count(i), p = picOf(i); return `<li data-key="${i.id}" class="${i.done ? 'done' : ''}"><button class="buy" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${i.q && !plain(i.q) ? `<span>${esc(i.q)}</span>` : ''}</span>${n > 1 ? `<span class="many" aria-label="Get ${n}">${n}</span>` : ''}${p ? `<span class="pic" data-a="pic" data-id="${i.id}"><img src="${picUrl(p)}" alt="Photo of ${esc(i.n)}"></span>` : ''}</button></li>`; };
+    return `<div class="shop"><div class="bar"><strong>${esc(sname(s))}</strong><span role="status">${o.length ? `${o.length} left` : 'All done'}</span><button class="chip" data-go="list-${s}">Exit</button></div><div class="in">
+    ${groups.map(g => `${g ? `<h2>${esc(g)}</h2>` : ''}<ul>${o.filter(i => !g || (i.p || 'Everything else') === g).map(big).join('')}</ul>`).join('')}
+    ${o.length ? '' : `<p class="fin">${dn.length ? 'That’s everything!' : 'Nothing on this list yet.'}</p>`}
+    ${dn.length ? `${o.length ? '' : `<button class="btn" data-a="finish" data-s="${s}">Clear the cart and finish</button>`}<h2 class="mute">In the cart</h2><ul>${dn.map(big).join('')}</ul>` : ''}</div></div>`;
   },
   meals() {
     const days = [...Array(7)].map((_, i) => iso(day(i))), any = db.raw.meals.size;
@@ -196,17 +207,25 @@ function render() {
   if (ready) moveAny();
   const t = document.createElement('template'); t.innerHTML = inside ? ready ? V[v](a) : '' : gateView();
   if (key !== last) $('app').replaceChildren(t.content); else morph($('app'), t.content);
-  document.body.classList.toggle('nonav', !inside); $('off').hidden = navigator.onLine || !inside;
+  document.body.classList.toggle('nonav', !inside || v === 'shop'); awake(inside && v === 'shop'); $('off').hidden = navigator.onLine || !inside;
   if (inside) { t.innerHTML = tabs.map(([i, n, p]) => `<button data-go="${i}" ${i === cur ? 'aria-current="page"' : ''}><svg viewBox="0 0 26 26" aria-hidden="true">${p}</svg>${n}</button>`).join(''); morph($('nav'), t.content); }
   if (key !== last) { scrollTo(0, 0); tidy = false; if ($('q')) $('q').value = query; }
   last = key;
+}
+// Keeps the screen on while shopping, on phones that allow it.
+let lock = null, wantLock = false, asking = false;
+async function awake(on) {
+  wantLock = on; if (!on) { lock?.release().catch(() => {}); lock = null; return; }
+  if (lock || asking || document.hidden || !navigator.wakeLock) return;
+  asking = true; try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; }
+  asking = false; if (!wantLock) awake(false);
 }
 let queued, drag = null; const soon = () => { queued ??= requestAnimationFrame(() => { queued = null; render(); }); };
 const go = h => { if ('#' + h === location.hash) { render(); scrollTo(0, 0); } else location.hash = h; };
 addEventListener('hashchange', () => { drop(false); hush(); if ($('dlg').open) $('dlg').close(); render(); });
 for (const e of ['online', 'offline']) addEventListener(e, soon);
 let was = ''; const tick = () => { const c = $('clock'), n = today() + phase(new Date().getHours()); if (c && c.innerHTML !== clock()) c.innerHTML = clock(); if (n !== was) { was = n; soon(); } };
-setInterval(tick, 1000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+setInterval(tick, 1000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (wantLock) awake(true); } });
 
 /* ---------- changes, each with Undo ---------- */
 function hush() { clearTimeout(tt); $('toast').hidden = true; }
@@ -243,7 +262,7 @@ const X = {
   undo() { if (undoOps) { db.write(undoOps, failed); undoOps = null; } hush(); soon(); },
   close() { $('dlg').close(); }, del() { $('dlg').close(); onDel?.(); },
   gate(e) { gate = e.t; gateErr = ''; render(); }, out() { $('dlg').close(); gate = 'in'; db.signOut(); },
-  tick(e) { const i = db.raw.items.get(e.id); if (i) act([{c: 'items', id: e.id, up: {done: !i.done, by: db.uid()}}, ...keepNote(i)], i.done ? '' : 'Got ' + i.n); },
+  tick(e) { const i = db.raw.items.get(e.id); if (i) act([{c: 'items', id: e.id, up: {done: !i.done, by: db.uid()}}, ...keepNote(i)], i.done || route()[0] === 'shop' ? '' : 'Got ' + i.n); },
   step(id, by) { const i = db.raw.items.get(id); if (!i || count({...i, x: (i.x || 0) + by}) === count(i)) return; act([{c: 'items', id, inc: {x: by}}]); db.raw.items.set(id, {...i, x: (i.x || 0) + by}); }, // shown at once
   more1(e) { X.step(e.id, 1); }, less(e) { X.step(e.id, -1); },
   editItem(e) { const i = db.raw.items.get(e.id), q = i && (plain(i.q) ? String(count(i)) : i.q); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note (we’ll remember it)'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], {...i, q}, 'Save', v => act([...movePic(i, v), {c: 'items', id: e.id, up: {...v, ...(plain(i.q) || plain(v.q) ? {x: 0} : {})}}, ...(v.q !== q || !i.m ? [noteOp(v.s, v.n, v.q)] : [])], 'Saved'), () => act([{c: 'items', id: e.id, del: true}, ...keepNote(i)], 'Deleted ' + i.n)); if (i) $('dlg').querySelector('form>.btn').insertAdjacentHTML('beforebegin', picField({id: e.id, ...i})); },
@@ -274,6 +293,7 @@ const X = {
     });
     $('f-o').style.minHeight = '38vh';
   },
+  finish(e) { X.clear(e); go('lists'); setTimeout(() => toast('Cleared the cart', {undo: 1}), 80); },
   clear(e) { const d = inCart(e.s); act([...d.map(i => ({c: 'items', id: i.id, del: true})), ...d.flatMap(keepNote)], 'Cleared the cart'); },
   tag(e) { tag = e.t; render(); },
   starters() { act(starterMeals.map(m => ({c: 'meals', id: newId(), set: {...m, note: ''}})), 'Added eight dinners'); },

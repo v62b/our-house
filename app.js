@@ -1,5 +1,5 @@
 import * as db from './store.js';
-import {day, iso, dt, pl, phase, stores, sname, usuals, plain, count, withNote, orderFrom, inOrder, reorder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, onDay, isLoose, isDone, dayText, dayNames, linkOf, sizeNames, parentSizes, nth, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
+import {day, iso, dt, pl, phase, stores, sname, usuals, plain, count, withNote, orderFrom, inOrder, reorder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, onDay, isLoose, isDone, isLate, lastWeek, windowOf, dayText, dayNames, linkOf, sizeNames, parentSizes, nth, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
 import {art, cake, plate, I, pn, scene, skyTop} from './art.js';
 
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -16,29 +16,32 @@ const kids = () => list('kids').filter(k => !k.r).sort((a, b) => a.bday.localeCo
    is unclear, you see only ideas you added yourself, so a surprise is never shown by mistake. */
 const first = n => (n || '').trim().toLowerCase().split(/\s+/)[0], account = p => { const l = Object.entries(db.status.family?.names || {}).filter(([, n]) => first(n) === first(p.n)); return l.length === 1 ? l[0][0] : null; };
 const isMe = p => !!p.r && account(p) === db.uid(), gifts = k => of('gifts', k.id).filter(g => !k.r || g.by === db.uid() || (account(k) && !isMe(k)));
-const allChores = k => of('chores', k).sort((a, b) => a.at - b.at), chores = k => allChores(k).filter(c => onDay(c.days, day().getDay())), loose = (k, d) => allChores(k).filter(c => c.days === d), did = c => isDone(c, today()), short = s => fmt(dt(s), {month: 'short', day: 'numeric'}).replace(' ', '\u00a0');
+const allChores = k => of('chores', k).sort((a, b) => a.at - b.at), chores = k => allChores(k).filter(c => onDay(c.days, day().getDay())), loose = (k, d) => allChores(k).filter(c => c.days === d), did = c => isDone(c, today()), late = c => isLate(c, c.wk || iso(new Date(c.at)), today()), short = s => fmt(dt(s), {month: 'short', day: 'numeric'}).replace(' ', '\u00a0');
 const jobs = () => list('upkeep').sort((a, b) => dueIn(a) - dueIn(b)), packItems = p => list('packing').filter(i => i.pack === p).sort((a, b) => a.done - b.done || a.at - b.at);
 
 /* ---------- home ---------- */
 const clock = () => { const p = new Date().toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}).split(/\s/); return `${p[0]}<small>${p[1] || ''}</small>`; };
+function person(k) {
+  const c = chores(k.id), w = loose(k.id, 'w'), m = loose(k.id, 'm'), n = c.filter(did).length, old = w.filter(late).length, wk = w.filter(x => !did(x)).length - old, mo = lastWeek(today()) ? m.filter(x => !did(x)).length : 0;
+  const s = [c.length ? n === c.length ? 'All done today' : `${n} of ${c.length} done today` : '', old ? `${old} left from last week` : '', wk ? `${wk} left this week` : '', mo ? `${mo} left this month` : ''].filter(Boolean).join(', ');
+  return {t: k.n + '’s chores', s: s || (allChores(k.id).length ? 'All done' : 'No chores yet'), on: allChores(k.id).length ? windowOf(c, w, m, today()) : 0, go: 'kid-' + k.id, seg: 'Chores'};
+}
+/* Four windows: parents have the two on the left, kids the two on the right, oldest first.
+   A window nobody has yet shows dinner, groceries or upkeep. The rest is listed under the house. */
 function lights() {
-  const t = plan(today()), m = plan(iso(day(1))), food = stores.filter(s => s[0] !== 'hd').reduce((n, s) => n + open(s[0]).length, 0), hd = open('hd').length;
-  const d = (title, v) => ({t: title, s: dinner(v) || 'Nothing picked yet', on: !!dinner(v), go: meal(v) ? 'meal-' + v : 'meals'});
-  const u = jobs()[0], who = [...kids(), ...parents()].map(k => {
-    const c = chores(k.id), n = c.filter(did).length, more = [['w', 'week'], ['m', 'month']].map(([d, w]) => [loose(k.id, d).filter(c => !did(c)).length, w]).filter(x => x[0]);
-    if (!allChores(k.id).some(x => isLoose(x.days)) && !c.length) return null;
-    const all = n === c.length && (c.length || !more.length), s = [c.length ? n === c.length ? 'All done today' : `${n} of ${c.length} done` : more.length ? '' : 'All done', ...more.map(([x, w]) => `${x} left this ${w}`)].filter(Boolean).join(', ');
-    return {t: k.n + '’s chores', s, on: !!all, go: 'kid-' + k.id, seg: 'Chores'}; }).filter(Boolean).slice(0, 2);
-  // The door side of the house fills with chores and upkeep once there are some.
-  const spare = [{t: 'Groceries', s: food ? pl(food, 'thing') + ' to get' : 'All stocked up', on: !food, go: 'lists'}, d('Dinner tomorrow', m)];
-  return [d('Dinner tonight', t), ...who, ...spare].slice(0, 3).concat(u ? {t: 'House upkeep', s: u.n + '. ' + dueText(dueIn(u)), on: dueIn(u) >= 0, go: 'upkeep'} : {t: 'Home Depot', s: hd ? pl(hd, 'thing') + ' to get' : 'Nothing needed', on: !hd, go: 'list-hd'});
+  const d = (title, v) => ({t: title, s: dinner(v) || 'Nothing picked yet', on: dinner(v) ? 2 : 0, go: meal(v) ? 'meal-' + v : 'meals'}), u = jobs()[0];
+  const food = stores.filter(s => s[0] !== 'hd').reduce((n, s) => n + open(s[0]).length, 0), tonight = d('Dinner tonight', plan(today()));
+  const upkeep = u && {t: 'House upkeep', s: u.n + '. ' + dueText(dueIn(u)), on: dueIn(u) >= 0 ? 2 : 0, go: 'upkeep'}, ps = parents().map(person), ks = kids().map(person);
+  const spare = [tonight, {t: 'Groceries', s: food ? pl(food, 'thing') + ' to get' : 'All stocked up', on: food ? 0 : 2, go: 'lists'}, ...(upkeep ? [upkeep] : []), d('Dinner tomorrow', plan(iso(day(1)))), {t: 'Home Depot', s: open('hd').length ? pl(open('hd').length, 'thing') + ' to get' : 'Nothing needed', on: open('hd').length ? 0 : 2, go: 'list-hd'}];
+  const win = [ps[0], ps[1], ks[0], ks[1]].map(x => x || spare.shift());
+  return {win, more: [...ps.slice(2), ...ks.slice(2)], rest: [tonight, upkeep].filter(x => x && !win.includes(x))};
 }
 const V = {
   home() {
-    const l = lights(), n = l.filter(x => x.on).length, ph = phase(new Date().getHours());
+    const {win: l, more, rest} = lights(), n = l.filter(x => x.on === 2).length, lamps = l.filter(x => x.on === 1).length, row = (o, icon) => `<li><button class="row" data-go="${o.go}"${o.seg ? ` data-seg="${o.seg}"` : ''}>${icon ? pn(o.on) : ''}<span class="g"><b>${esc(o.t)}</b><span>${esc(o.s)}</span></span></button></li>`, ph = phase(new Date().getHours());
     return `<section class="scene ${ph}" style="background:${skyTop(ph)}">${scene(l, ph)}<div class="in"><h1 class="clock" id="clock">${clock()}</h1><p>${fmt(day(), {weekday: 'long', month: 'long', day: 'numeric'})}</p><button class="more" data-a="family" aria-label="Family and settings">${I.dots}</button></div></section>
-    <div class="in"><ul style="margin-top:8px">${l.map(o => `<li><button class="row" data-go="${o.go}"${o.seg ? ` data-seg="${o.seg}"` : ''}>${pn(o.on)}<span class="g"><b>${esc(o.t)}</b><span>${esc(o.s)}</span></span></button></li>`).join('')}</ul>
-    <p class="mute sm" style="margin-top:14px">${n === l.length ? 'Every light is on. Nice work.' : `${n} of ${l.length} lights on`}</p>
+    <div class="in"><ul style="margin-top:8px">${[...l, ...more].map(o => row(o, 1)).join('')}</ul>
+    <p class="mute sm" style="margin-top:14px">${n === l.length ? 'Every window is bright. Nice work.' : `${n} of ${l.length} windows bright${lamps ? `, ${pl(lamps, 'lamp')} on` : ''}`}</p>${rest.length ? `<section class="sec"><h2>Around the house</h2><ul>${rest.map(o => row(o)).join('')}</ul></section>` : ''}
     <section class="sec"><div class="sh"><h2>To buy</h2><button class="txt" data-go="lists">All lists</button></div><div class="strip">${stores.map(([s, nm]) => `<button data-go="list-${s}" style="background:${scol(s)}">${nm}${art(s)}<span class="num">${open(s).length}</span></button>`).join('')}</div></section>${coming()}</div>`;
   },
   lists() {
@@ -98,9 +101,9 @@ const V = {
       Sizes: () => `<div class="sz">${(p ? parentSizes : sizeNames).map(z => `<button data-a="size" data-k="${k.id}" data-z="${z}">${z}<strong>${esc(k.sizes?.[z]) || 'Add'}</strong></button>`).join('')}</div><p class="mute sm" style="margin-top:12px">${p ? 'Tap a size to change it.' : 'Tap a size to change it when they grow.'}</p>`,
       Moments: () => title('Quotes and milestones', 'say', 'Add one') + (of('says', k.id).sort((x, y) => y.d.localeCompare(x.d)).map(s => `<button class="say" data-key="${s.id}" data-a="say" data-id="${s.id}">${s.k === 'q' ? `<q>${esc(s.t)}</q>` : `<h2>${esc(s.t)}</h2>`}<span>${s.k === 'q' ? 'Said' : 'Milestone,'} ${fmt(dt(s.d), {month: 'long', day: 'numeric', year: 'numeric'})}</span></button>`).join('') || '<p class="empty">Nothing saved yet. Write down the next funny thing they say.</p>'),
       Chores: () => {
-        const row = c => `<li data-key="${c.id}"><div class="row"><button class="hit" data-a="did" data-id="${c.id}" role="checkbox" aria-checked="${did(c)}">${pn(did(c))}<span class="g"><b>${esc(c.n)}</b><span>${[did(c) && (isLoose(c.days) && c.on !== today() ? `Done ${fmt(dt(c.on), {weekday: 'long'})}${c.days === 'm' ? ', ' + short(c.on) : ''}` : 'Done'), !p && (c.p ? `${did(c) ? 'Earned' : 'Earns'} ${money(c.p)}` : !did(c) && 'Just helping out'), !(isLoose(c.days) && did(c)) && (p || c.days) && dayText(c.days)].filter(Boolean).join('. ')}</span></span></button>${more('chore', c.id, c.n)}</div></li>`;
-        const off = allChores(k.id).filter(c => !isLoose(c.days) && !onDay(c.days, day().getDay())), any = ['w', 'm'].map(d => loose(k.id, d));
-        return (p ? '' : `<div class="bank"><div><strong>${money(k.bal)}</strong><span class="sm" style="color:var(--lit)">Allowance earned</span></div><button class="btn wht" data-a="pay" data-k="${k.id}" ${k.bal > 0 ? '' : 'disabled'}>Pay out</button></div>`) + title('Today’s chores', 'chore', 'Add a chore') + `<ul>${chores(k.id).map(row).join('') || `<li class="empty">${off.length || any.flat().length ? 'Nothing today.' : 'No chores yet. They can be for certain days, or once a week or month.'}</li>`}</ul>` +
+        const row = c => `<li data-key="${c.id}"><div class="row"><button class="hit" data-a="did" data-id="${c.id}" role="checkbox" aria-checked="${did(c)}">${pn(did(c))}<span class="g"><b>${esc(c.n)}</b><span>${[did(c) && (isLoose(c.days) && c.on !== today() ? `Done ${fmt(dt(c.on), {weekday: 'long'})}${c.days === 'm' ? ', ' + short(c.on) : ''}` : 'Done'), !p && (c.p ? `${did(c) ? 'Earned' : 'Earns'} ${money(c.p)}` : !did(c) && 'Just helping out'), !(isLoose(c.days) && did(c)) && (p || c.days) && (late(c) ? '' : dayText(c.days))].filter(Boolean).join('. ')}</span></span></button>${more('chore', c.id, c.n)}</div></li>`;
+        const off = allChores(k.id).filter(c => !isLoose(c.days) && !onDay(c.days, day().getDay())), any = ['w', 'm'].map(d => loose(k.id, d).filter(c => !late(c))), old = loose(k.id, 'w').filter(late);
+        return (old.length ? `<section class="late"><h2>Left from last week</h2><p>Do ${old.length === 1 ? 'this' : 'these'} first.</p><ul>${old.map(row).join('')}</ul></section>` : '') + (p ? '' : `<div class="bank"><div><strong>${money(k.bal)}</strong><span class="sm" style="color:var(--lit)">Allowance earned</span></div><button class="btn wht" data-a="pay" data-k="${k.id}" ${k.bal > 0 ? '' : 'disabled'}>Pay out</button></div>`) + title('Today’s chores', 'chore', 'Add a chore') + `<ul>${chores(k.id).map(row).join('') || `<li class="empty">${off.length || any.flat().length ? 'Nothing today.' : 'No chores yet. They can be for certain days, or once a week or month.'}</li>`}</ul>` +
           any.map((l, j) => l.length ? `<section class="sec"><h2>${['This week', 'This month'][j]}</h2><ul>${l.map(row).join('')}</ul></section>` : '').join('') +
           (off.length ? `<section class="sec"><h2>Other days</h2><ul>${off.map(c => `<li data-key="${c.id}"><div class="row"><span class="g"><b>${esc(c.n)}</b><span>${dayText(c.days)}${c.p && !p ? `. Earns ${money(c.p)}` : ''}</span></span>${more('chore', c.id, c.n)}</div></li>`).join('')}</ul></section>` : ''); }};
     return `<header class="top"><div class="in"><div class="kidbar"><div class="who" role="group" aria-label="${p ? 'Which parent' : 'Which kid'}">${all.map(x => `<button data-go="kid-${x.id}" aria-pressed="${x.id === k.id}">${esc(x.n)}</button>`).join('')}</div><button class="tiny" data-a="${p ? 'parent' : 'kid'}" aria-label="${p ? 'Add a parent' : 'Add a kid'}">${I.plus}</button></div><h1>${!b ? esc(k.n) : b.n ? pl(b.n, 'day') : 'Today!'}</h1><p>${!b ? 'Chores, sizes and gift ideas' : p ? `${b.n ? `until ${esc(k.n)}’s birthday, on ${short(b.d)}` : `Happy birthday, ${esc(k.n)}`}` : b.n ? `until ${esc(k.n)} turns ${b.age}, on ${short(b.d)}` : `${esc(k.n)} turns ${b.age}`}</p><button class="back" data-a="${p ? 'parent' : 'kid'}" data-k="${k.id}">${b ? 'Change name or birthday' : 'Add a birthday'}</button></div>${cake(p ? 3 : Math.max(1, b.age))}</header>
@@ -161,7 +164,7 @@ function mealRows() { const q = query.trim().toLowerCase(); return meals().filte
 /* ---------- before you are in ---------- */
 const field = (n, l, o = '') => `<label>${l}<input id="g-${n}" name="${n}" required ${o}></label>`;
 function gateView() {
-  const ph = phase(new Date().getHours()), pic = `<section class="scene ${ph}" style="background:${skyTop(ph)}">${scene([{on: 1}, {on: 1}, {on: 1}, {on: 1}].map(x => ({...x, go: ''})), ph)}<div class="in"><h1>Our House</h1></div></section>`;
+  const ph = phase(new Date().getHours()), pic = `<section class="scene ${ph}" style="background:${skyTop(ph)}">${scene([{on: 2}, {on: 2}, {on: 2}, {on: 2}].map(x => ({...x, go: ''})), ph)}<div class="in"><h1>Our House</h1></div></section>`;
   const err = gateErr ? `<p class="err" role="alert">${esc(gateErr)}</p>` : '', b = t => `<button class="btn" ${busy ? 'disabled' : ''}>${busy ? 'One moment…' : t}</button>`;
   const wrap = x => `<div class="gate">${pic}<div class="in">${x}</div></div>`, S = db.status;
   if (!db.ready) return wrap('<div><h2>Almost there</h2><p class="mute">The app is built, but its private database isn’t connected yet.</p></div>');
@@ -253,7 +256,7 @@ const dayBoxes = () => [...$('dlg').querySelectorAll('.days input')];
 function daysNow() {
   const l = dayBoxes(), n = l.filter(x => x.checked).length; if (!l.length) return;
   const often = $('dlg').querySelector('[name=often]:checked').value, b = $('dlg').querySelector('form>.btn');
-  $('dayPick').hidden = often !== 'd'; $('oftenHint').hidden = often === 'd'; $('oftenHint').textContent = often === 'w' ? 'Any day works. It stays until it’s checked off, then comes back on Sunday.' : 'Any day works. It stays until it’s checked off, then comes back on the 1st.';
+  $('dayPick').hidden = often !== 'd'; $('oftenHint').hidden = often === 'd'; $('oftenHint').textContent = often === 'w' ? 'Any day works. It stays until it’s checked off, then comes back on Monday. A missed one jumps to the top.' : 'Any day works. It stays until it’s checked off, then comes back on the 1st.';
   $('dlg').querySelector('[data-a=allDays]').textContent = n === 7 ? 'None' : 'All'; b.disabled = often === 'd' && !n; b.textContent = b.disabled ? 'Pick at least one day' : 'Save';
 }
 const F = (k, l, o = {}) => ({k, l, ...o}); let onSave = null, onDel = null;
@@ -343,7 +346,7 @@ const X = {
   chore(e) {
     const c = get('chores', e.id), k = get('kids', c ? c.kid : e.k), paid = !k?.r;
     sheet(c ? 'Edit chore' : 'New chore for ' + k.n, [F('n', 'Chore', {r: 1}), F('days', 'Which days?', {days: 1}), ...(paid ? [F('p', 'Earns, in dollars', {t: 'number'})] : [])], c || {p: .5, days: '-'}, 'Save', // a new chore starts with no day lit, so All is one tap
-      v => put('chores', e, {n: v.n, days: v.often !== 'd' ? v.often : [0, 1, 2, 3, 4, 5, 6].filter(i => v['day' + i]).join('').replace('0123456', ''), ...(paid ? {p: Math.round((+v.p || 0) * 100) / 100} : {})}, {kid: e.k, on: ''}), c && (() => cut('chores', e.id, c.n)));
+      v => put('chores', e, {n: v.n, days: v.often !== 'd' ? v.often : [0, 1, 2, 3, 4, 5, 6].filter(i => v['day' + i]).join('').replace('0123456', ''), ...(v.often === 'w' && c?.days !== 'w' ? {wk: today()} : {}), ...(paid ? {p: Math.round((+v.p || 0) * 100) / 100} : {})}, {kid: e.k, on: ''}), c && (() => cut('chores', e.id, c.n)));
   },
   pay(e) { const k = get('kids', e.k); act([{c: 'kids', id: e.k, inc: {bal: -k.bal}}], `Paid ${k.n} ${money(k.bal)}`); },
   jobDone(e) { const u = get('upkeep', e.id); act([{c: 'upkeep', id: e.id, up: {last: today()}}], 'Done. Next one ' + short(plus(today(), u.e))); },

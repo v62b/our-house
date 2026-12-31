@@ -13,8 +13,12 @@ test('chore days',()=>{a.deepEqual(['','12345','06','2','135'].map(c.dayText),['
 test('no store named',()=>a.deepEqual(c.toShop([],[{n:'Rice',s:'any'},{n:'Salt',s:'pantry'}],n=>n==='Rice'?'tj':'vons').add.map(x=>x.n+x.s),['Ricetj','Saltvons']));
 test('links',()=>a.deepEqual(['https://a.co/d/1','Look at this! https://a.co/d/1.','amazon.com/dp/B0','www.target.com','javascript:alert(1)','ask Grandma','',undefined].map(c.linkOf),['https://a.co/d/1','https://a.co/d/1','https://amazon.com/dp/B0','https://www.target.com','','','','']));
 test('weekly and monthly chores come back',()=>{const w=(on,now)=>c.isDone({on,days:'w'},now),m=(on,now)=>c.isDone({on,days:'m'},now);
- a.ok(w('2026-12-27','2027-01-02')&&w('2027-01-02','2027-01-02')&&!w('2027-01-02','2027-01-03')&&!w('','2027-01-03')&&w('2027-03-14','2027-03-20')&&!w('2027-03-13','2027-03-14'));
+ a.ok(w('2026-12-28','2027-01-03')&&w('2027-01-03','2027-01-03')&&!w('2027-01-03','2027-01-04')&&!w('','2027-01-03')&&w('2027-03-08','2027-03-14')&&!w('2027-03-14','2027-03-15'));
+ const late=(on,since,now)=>c.isLate({on,days:'w'},since,now);a.ok(late('','2026-12-31','2027-01-04')&&!late('','2026-12-31','2027-01-03')&&!late('2026-12-28','2026-12-01','2027-01-04')&&late('2026-12-27','2026-12-01','2027-01-04')&&!late('2027-01-04','2026-12-01','2027-01-05')&&!late('','2027-01-04','2027-01-10'));
  a.ok(m('2027-01-01','2027-01-31')&&!m('2026-12-31','2027-01-01')&&!m('2026-01-05','2027-01-05'));a.ok(c.isDone({on:'2027-01-01'},'2027-01-01')&&!c.isDone({on:'2027-01-01',days:'5'},'2027-01-02'));a.ok(!c.onDay('w',3)&&!c.onDay('m',3))});
+test('each window',()=>{const mid='2027-01-13',end='2027-01-25',d=on=>({on}),w=on=>({on,days:'w'}),m=on=>({on,days:'m'});
+ a.deepEqual([[[d(mid)],[w(mid)],[m('')],mid],[[d(mid)],[w('')],[],mid],[[d('')],[w(mid)],[],mid],[[d(end)],[w(end)],[m('')],end],[[d(end)],[w(end)],[m(mid)],end],[[],[w('')],[],mid],[[],[],[],mid]].map(x=>c.windowOf(...x)),[2,1,0,1,2,1,0]);
+ a.deepEqual(['2027-01-24','2027-01-25','2027-02-21','2027-02-22','2028-02-22','2028-02-23'].map(c.lastWeek),[false,true,false,true,false,true])});
 test('ordinals',()=>a.deepEqual([1,2,3,4,11,12,13,15,21,22,113].map(c.nth),['1st','2nd','3rd','4th','11th','12th','13th','15th','21st','22nd','113th']));
 test('birthdays',()=>{const f=new Date(2026,11,30,23,50);a.deepEqual(c.nextBirthday('2020-02-04',f),{n:36,age:7,d:'2027-02-04'});a.equal(c.nextBirthday('2020-12-30',f).n,0);a.equal(c.nextBirthday('2020-12-29',f).n,364)});
 test('upkeep and money',()=>{const f=new Date(2027,0,10);a.equal(c.dueIn({last:'2026-12-01',e:30},f),-10);a.equal(c.dueText(-1),'1 day overdue');a.equal(c.money(.1+.2),'$0.30');a.equal(c.money(-.5),'-$0.50')});

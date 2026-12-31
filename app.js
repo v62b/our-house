@@ -264,7 +264,7 @@ const X = {
   allDays() { const l = dayBoxes(), on = !l.every(x => x.checked); l.forEach(x => { x.checked = on; }); daysNow(); },
   chore(e) {
     const c = get('chores', e.id), k = get('kids', c ? c.kid : e.k), paid = !k?.r;
-    sheet(c ? 'Edit chore' : 'New chore for ' + k.n, [F('n', 'Chore', {r: 1}), F('days', 'Which days?', {days: 1}), ...(paid ? [F('p', 'Earns, in dollars', {t: 'number'})] : [])], c || {p: .5}, 'Save',
+    sheet(c ? 'Edit chore' : 'New chore for ' + k.n, [F('n', 'Chore', {r: 1}), F('days', 'Which days?', {days: 1}), ...(paid ? [F('p', 'Earns, in dollars', {t: 'number'})] : [])], c || {p: .5, days: '-'}, 'Save', // a new chore starts with no day lit, so All is one tap
       v => put('chores', e, {n: v.n, days: [0, 1, 2, 3, 4, 5, 6].filter(i => v['day' + i]).join('').replace('0123456', ''), ...(paid ? {p: Math.round((+v.p || 0) * 100) / 100} : {})}, {kid: e.k, on: ''}), c && (() => cut('chores', e.id, c.n)));
   },
   pay(e) { const k = get('kids', e.k); act([{c: 'kids', id: e.k, inc: {bal: -k.bal}}], `Paid ${k.n} ${money(k.bal)}`); },

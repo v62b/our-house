@@ -1,5 +1,5 @@
 import * as db from './store.js';
-import {day, iso, dt, pl, phase, stores, sname, usuals, plain, count, orderFrom, inOrder, reorder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
+import {day, iso, dt, pl, phase, stores, sname, usuals, plain, count, withNote, orderFrom, inOrder, reorder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
 import {art, cake, plate, I, pn, scene, skyTop} from './art.js';
 
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -181,9 +181,13 @@ function hush() { clearTimeout(tt); $('toast').hidden = true; }
 function toast(m, o = {}) { $('toast').innerHTML = `<span>${esc(m)}</span><span style="display:flex">${o.link ? `<button data-go="${o.link[0]}">${o.link[1]}</button>` : ''}${o.undo ? '<button data-a="undo">Undo</button>' : ''}${o.act ? `<button data-a="${o.act[0]}">${o.act[1]}</button>` : ''}</span>`; $('toast').hidden = false; clearTimeout(tt); if (!o.stay) tt = setTimeout(hush, 5000); }
 const failed = () => toast('That change didn’t save. Close the app and open it again.', {stay: 1});
 function act(ops, msg, link) { if (ops.length) undoOps = db.write(ops, failed); if (msg) toast(msg, {undo: ops.length, link}); else hush(); soon(); }
-const addOps = l => l.map((x, i) => ({c: 'items', id: newId(), set: {...x, at: Date.now() - i, by: db.uid()}}));
+const nkey = n => n.toLowerCase(), noted = (s, n) => db.raw.usuals.get(s)?.t?.[nkey(n)];
+const noteOp = (s, n, q) => ({c: 'usuals', id: s, note: [nkey(n), plain(q) ? '' : q]});
+// A note typed before notes were remembered is kept when its item leaves the list. Meal amounts (m) are not notes.
+const keepNote = i => i.q && !i.m && !plain(i.q) && !noted(i.s, i.n) ? [noteOp(i.s, i.n, i.q)] : [];
+const addOps = l => l.map((x, i) => ({c: 'items', id: newId(), set: {...withNote(x, noted(x.s, x.n)), at: Date.now() - i, by: db.uid()}}));
 const learn = l => { for (const s of new Set(l.map(x => x.s))) db.usual(s, l.filter(x => x.s === s).map(x => x.n), 1); };
-function shop(g) { const {add, had} = toShop(items(), g); act(addOps(add), add.length ? `Added ${add.length}${had ? `, ${had} already listed` : ''}` : 'Already on your lists', ['lists', 'See lists']); }
+function shop(g) { const {add, had} = toShop(items(), g); act(addOps(add.map(x => ({...x, m: true}))), add.length ? `Added ${add.length}${had ? `, ${had} already listed` : ''}` : 'Already on your lists', ['lists', 'See lists']); }
 
 const F = (k, l, o = {}) => ({k, l, ...o}); let onSave = null, onDel = null;
 const top = t => `<div class="sh" style="margin:0"><h2 id="dt">${esc(t)}</h2><button type="button" class="txt" data-a="close">Close</button></div>`;
@@ -202,10 +206,10 @@ const X = {
   undo() { if (undoOps) { db.write(undoOps, failed); undoOps = null; } hush(); soon(); },
   close() { $('dlg').close(); }, del() { $('dlg').close(); onDel?.(); },
   gate(e) { gate = e.t; gateErr = ''; render(); }, out() { $('dlg').close(); gate = 'in'; db.signOut(); },
-  tick(e) { const i = db.raw.items.get(e.id); if (i) act([{c: 'items', id: e.id, up: {done: !i.done, by: db.uid()}}], i.done ? '' : 'Got ' + i.n); },
+  tick(e) { const i = db.raw.items.get(e.id); if (i) act([{c: 'items', id: e.id, up: {done: !i.done, by: db.uid()}}, ...keepNote(i)], i.done ? '' : 'Got ' + i.n); },
   step(id, by) { const i = db.raw.items.get(id); if (!i || count({...i, x: (i.x || 0) + by}) === count(i)) return; act([{c: 'items', id, inc: {x: by}}]); db.raw.items.set(id, {...i, x: (i.x || 0) + by}); }, // shown at once
   more1(e) { X.step(e.id, 1); }, less(e) { X.step(e.id, -1); },
-  editItem(e) { const i = db.raw.items.get(e.id), q = i && (plain(i.q) ? String(count(i)) : i.q); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], {...i, q}, 'Save', v => act([{c: 'items', id: e.id, up: {...v, ...(plain(i.q) || plain(v.q) ? {x: 0} : {})}}], 'Saved'), () => act([{c: 'items', id: e.id, del: true}], 'Deleted ' + i.n)); },
+  editItem(e) { const i = db.raw.items.get(e.id), q = i && (plain(i.q) ? String(count(i)) : i.q); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note (we’ll remember it)'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], {...i, q}, 'Save', v => act([{c: 'items', id: e.id, up: {...v, ...(plain(i.q) || plain(v.q) ? {x: 0} : {})}}, ...(v.q !== q || !i.m ? [noteOp(v.s, v.n, v.q)] : [])], 'Saved'), () => act([{c: 'items', id: e.id, del: true}, ...keepNote(i)], 'Deleted ' + i.n)); },
   usual(e) { const l = [{s: e.s, n: e.n, q: '', p: '', done: false}]; act(addOps(l), 'Added ' + e.n); learn(l); },
   tidy() { tidy = !tidy; render(); }, hide(e) { db.usual(e.s, [e.n], null); soon(); },
   allUsuals(e) { const has = new Set(items().filter(i => !i.done && (i.s === e.s || (i.s === 'any' && e.s !== 'hd'))).map(i => i.n.toLowerCase())), l = mine(e.s).filter(n => !has.has(n.toLowerCase())).map(n => ({s: e.s, n, q: '', p: '', done: false})); act(addOps(l), 'Added ' + pl(l.length, 'item')); },
@@ -216,7 +220,7 @@ const X = {
     });
     $('f-o').style.minHeight = '38vh';
   },
-  clear(e) { const d = inCart(e.s); act(d.map(i => ({c: 'items', id: i.id, del: true})), 'Cleared the cart'); },
+  clear(e) { const d = inCart(e.s); act([...d.map(i => ({c: 'items', id: i.id, del: true})), ...d.flatMap(keepNote)], 'Cleared the cart'); },
   tag(e) { tag = e.t; render(); },
   starters() { act(starterMeals.map(m => ({c: 'meals', id: newId(), set: {...m, note: ''}})), 'Added eight dinners'); },
   surprise() { const l = meals(), m = l[Math.floor(Math.random() * l.length)]; if (m) { go('meal-' + m.id); setTimeout(() => toast('How about this one?'), 80); } },

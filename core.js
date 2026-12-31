@@ -29,6 +29,13 @@ export const inOrder = (items, order = []) => { const at = new Map(order.map((n,
 export const plain = q => /^\d{1,3}$/.test(q || '');
 export const count = i => Math.max(1, (plain(i.q) ? +i.q : 1) + (i.x || 0));
 
+/* put a remembered note on something being added, beside any amount it came with */
+export function withNote(i, t) {
+  if (!t) return i;
+  if (!i.q) return {...i, q: t};
+  return plain(i.q) ? {...i, q: t, x: i.q - 1} : i.q.includes(t) ? i : {...i, q: i.q + ', ' + t};
+}
+
 /* the store's order after a drag: what is on screen (seq) goes as shown, and names that
    are not on the list today stay next to the neighbor they had */
 export function reorder(was, seq, moved) {

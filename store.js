@@ -42,10 +42,12 @@ function listen(onChange) {
 }
 
 /* ops: {c, id, set} makes or replaces, {c, id, up} changes fields, {c, id, inc} adds to
-   numbers so two phones never overwrite each other, {c, id, del: true} removes */
+   numbers so two phones never overwrite each other, {c, id, note: [name, text]} keeps a
+   remembered note (no text forgets it), {c, id, del: true} removes */
 export function write(ops, onError) {
-  const back = ops.map(({c, id, set, up, inc}) => {
+  const back = ops.map(({c, id, set, up, inc, note}) => {
     const was = raw[c].get(id);
+    if (note) return {c, id, note: [note[0], was?.t?.[note[0]]]};
     if (inc) return {c, id, inc: Object.fromEntries(Object.entries(inc).map(([k, v]) => [k, -v]))};
     if (!was) return {c, id, del: true};
     if (up && !set) return {c, id, up: Object.fromEntries(Object.keys(up).map(k => [k, k.split('.').reduce((o, x) => o?.[x], was)]))};
@@ -53,9 +55,10 @@ export function write(ops, onError) {
   });
   for (let i = 0; i < ops.length; i += 400) {
     const b = F.writeBatch(db);
-    for (const {c, id, set, up, inc} of ops.slice(i, i + 400)) {
+    for (const {c, id, set, up, inc, note} of ops.slice(i, i + 400)) {
       const ref = F.doc(db, 'families', fid, c, id);
-      if (set) b.set(ref, set);
+      if (note) b.set(ref, {t: {[note[0]]: note[1] || F.deleteField()}}, {merge: true});
+      else if (set) b.set(ref, set);
       else if (inc) b.update(ref, Object.fromEntries(Object.entries(inc).map(([k, v]) => [k, F.increment(v)])));
       else if (up) b.update(ref, Object.fromEntries(Object.entries(up).map(([k, v]) => [k, v === undefined ? F.deleteField() : v])));
       else b.delete(ref);

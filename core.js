@@ -93,6 +93,10 @@ export function nextBirthday(bday, from = new Date()) {
 }
 export const dueIn = (u, from) => diff(plus(u.last, u.e), from);
 export const dueText = n => n < 0 ? pl(-n, 'day') + ' overdue' : n === 0 ? 'Due today' : n < 45 ? 'Due in ' + pl(n, 'day') : 'Due in about ' + pl(Math.round(n / 30), 'month');
+/* a chore's days as digits, Sunday 0 to Saturday 6; nothing means every day */
+export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const onDay = (days, n) => !days || days.includes(n);
+export const dayText = days => !days ? 'Every day' : days === '12345' ? 'Weekdays' : days === '06' ? 'Weekends' : days.length === 1 ? dayNames[days] + 's' : [...days].map(d => dayNames[d].slice(0, 3)).join(', ');
 export const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 export const parentSizes = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Socks', 'Ring'];
 export const sizeNames = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Swimsuit', 'Socks'];

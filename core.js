@@ -24,6 +24,18 @@ export function orderFrom(text) {
   return text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 200);
 }
 export const inOrder = (items, order = []) => { const at = new Map(order.map((n, i) => [n.toLowerCase(), i])), r = i => at.get(i.n.toLowerCase()) ?? order.length; return [...items].sort((a, b) => r(a) - r(b)); };
+/* the store's order after a drag: what is on screen (seq) goes as shown, and names that
+   are not on the list today stay next to the neighbor they had */
+export function reorder(was, seq, moved) {
+  const low = n => n.toLowerCase(), seen = new Set(), out = seq.filter(n => !seen.has(low(n)) && seen.add(low(n))), shown = new Set(seen);
+  let after = -1;
+  for (const n of was) {
+    if (moved && low(n) === low(moved)) continue;
+    if (shown.has(low(n))) after = out.findIndex(x => low(x) === low(n));
+    else if (!seen.has(low(n))) { seen.add(low(n)); out.splice(++after, 0, n); }
+  }
+  return out.slice(0, 400);
+}
 
 /* one ingredient per line: name, amount, store */
 export const toLines = g => g.map(x => [x.n, x.q, x.s === 'pantry' ? 'Pantry' : sname(x.s)].filter(Boolean).join(', ')).join('\n');

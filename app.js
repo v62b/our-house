@@ -1,12 +1,12 @@
 import * as db from './store.js';
-import {day, iso, dt, pl, phase, stores, sname, usuals, orderFrom, inOrder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
+import {day, iso, dt, pl, phase, stores, sname, usuals, orderFrom, inOrder, reorder, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
 import {art, cake, plate, I, pn, scene, skyTop} from './art.js';
 
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const fmt = (d, o) => d.toLocaleDateString('en-US', o), today = () => iso(day()), scol = s => `var(${stores.find(x => x[0] === s)?.[2]})`;
 const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 20);
 const list = c => [...db.raw[c]].map(([id, d]) => ({id, ...d}));
-const items = () => list('items').sort((a, b) => b.at - a.at), mine = s => db.raw.usuals.get(s)?.o || [], open = s => inOrder(items().filter(i => i.s === s && !i.done), mine(s));
+const items = () => list('items').sort((a, b) => b.at - a.at), mine = s => db.raw.usuals.get(s)?.o || [], walk = s => db.raw.usuals.get(s)?.w || mine(s), open = s => inOrder(items().filter(i => i.s === s && !i.done), walk(s));
 const meals = () => list('meals').sort((a, b) => a.n.localeCompare(b.n)), meal = i => { const m = db.raw.meals.get(i); return m && {id: i, ...m}; };
 const plan = d => db.raw.plan.get(d)?.m, dinner = v => v === 'out' ? 'Eating out' : meal(v)?.n;
 const who = u => u && u !== db.uid() ? db.status.family?.names?.[u] : '';
@@ -45,9 +45,9 @@ const V = {
     const chip = (u, a) => `<button class="chip" data-a="${a}" data-s="${s}" data-n="${esc(u)}">${esc(u)}${a === 'hide' ? ' ×' : ''}</button>`;
     return head(scol(s), ['lists', 'Lists'], sname(s), s === 'any' ? 'These show on every grocery list until one of you buys them' : o.length || an.length ? `${o.length} to get${an.length ? `, plus ${an.length} from any store` : ''}` : 'All done here', art(s)) +
     `<div class="in"><form class="add" data-f="item" data-id="${s}"><input id="add" name="n" autocomplete="off" enterkeyhint="done" placeholder="${esc('Add to ' + sname(s))}" aria-label="${esc('Add to ' + sname(s))}"><button aria-label="Add">${I.plus}</button></form>
-    ${groups.map(g => `${g ? `<h2 style="margin:26px 0 4px">${esc(g)}</h2>` : ''}<ul style="margin-top:8px">${o.filter(i => !g || (i.p || 'Everything else') === g).map(item).join('')}</ul>`).join('')}
+    ${groups.map(g => `${g ? `<h2 style="margin:26px 0 4px">${esc(g)}</h2>` : ''}<ul data-list="${s}" style="margin-top:8px">${o.filter(i => !g || (i.p || 'Everything else') === g).map(item).join('')}</ul>`).join('')}
     ${!o.length ? '<p class="empty">Nothing on this list. Add something above, or tap one below.</p>' : ''}
-    ${an.length ? `<section class="sec"><h2>Any store</h2><p class="mute sm">Grab these if you see them. They clear from every list.</p><ul>${an.map(item).join('')}</ul></section>` : ''}
+    ${an.length ? `<section class="sec"><h2>Any store</h2><p class="mute sm">Grab these if you see them. They clear from every list.</p><ul data-list="any">${an.map(item).join('')}</ul></section>` : ''}
     ${dn.length ? `<section class="sec"><div class="sh"><h2>In the cart</h2><button class="txt" data-a="clear" data-s="${s}">Clear ${dn.length}</button></div><ul>${dn.map(item).join('')}</ul></section>` : ''}
     ${own.length ? `<section class="sec"><div class="sh"><h2>Our usuals</h2><button class="txt" data-a="setUsuals" data-s="${s}">Edit</button></div>${us.length ? `<div class="chips">${us.map(u => chip(u, 'usual')).join('')}</div>${us.length > 1 ? `<button class="btn alt" style="margin-top:16px" data-a="allUsuals" data-s="${s}">Add all ${us.length}</button>` : ''}` : '<p class="mute">They’re all on the list.</p>'}</section>`
     : `<section class="sec">${us.length ? `<div class="sh"><h2>${tidy ? 'Tap to stop suggesting' : 'Suggestions'}</h2><button class="txt" data-a="tidy">${tidy ? 'Done' : 'Edit'}</button></div><div class="chips">${us.map(u => chip(u, tidy ? 'hide' : 'usual')).join('')}</div>` : ''}<button class="btn alt" style="margin-top:16px" data-a="setUsuals" data-s="${s}">Use our own list</button></section>`}</div>`;
@@ -108,7 +108,7 @@ function coming() {
 const inCart = s => items().filter(i => i.done && (i.s === s || (i.s === 'any' && s !== 'hd')));
 const skipOf = m => skip[m.id] ??= m.g.map((g, j) => g.s === 'pantry' ? j : -1).filter(j => j >= 0);
 const head = (c, back, title, sub, a) => `<header class="top" style="--c:${c}"><div class="in"><button class="back" data-go="${back[0]}">${I.back}${back[1]}</button><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${a}</header>`;
-const item = i => { const by = i.done && who(i.by), sub = [i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-key="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button><button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button></div></li>`; };
+const item = i => { const by = i.done && who(i.by), sub = [i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-key="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button><button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button>${i.done ? '' : `<button class="grip" data-grip aria-label="Move ${esc(i.n)}. Drag, or use the up and down arrow keys">${I.grip}</button>`}</div></li>`; };
 function mealRows() { const q = query.trim().toLowerCase(); return meals().filter(m => (tag === 'All' || m.t.split(',').includes(tag)) && (!q || m.n.toLowerCase().includes(q) || m.g.some(g => g.n.toLowerCase().includes(q)))).map(m => `<li data-key="${m.id}"><button class="row" data-go="meal-${m.id}">${plate(m.k)}<span class="g"><b>${esc(m.n)}</b><span>${esc(m.g.filter(g => g.s !== 'pantry').slice(0, 4).map(g => g.n).join(', '))}</span></span></button></li>`).join('') || '<li class="empty">No meals match. Try another ingredient, or add a new meal.</li>'; }
 
 /* ---------- before you are in ---------- */
@@ -159,6 +159,7 @@ function morph(a, b) {
 const route = () => { const h = location.hash.slice(1) || 'home', j = h.indexOf('-'), v = j < 0 ? h : h.slice(0, j); return Object.hasOwn(V, v) ? [v, j < 0 ? '' : h.slice(j + 1)] : ['home', '']; };
 const tabs = [['home', 'Home', '<path d="M3 12 13 3l10 9v11H3z"/><path d="M10 23v-7h6v7"/>'], ['lists', 'Lists', '<path d="M5 3h16v20H5z"/><path d="M9 9h8M9 14h8"/>'], ['meals', 'Meals', '<path d="M3 12h20c0 6-4 10-10 10S3 18 3 12z"/><path d="M9 7c0-2 2-2 2-4m4 4c0-2 2-2 2-4"/>'], ['kids','Kids','<ellipse cx="13" cy="10" rx="7" ry="8"/><path d="M13 18c-3 3 3 3 0 6"/>'], ['house','House','<circle cx="8" cy="8" r="5"/><path d="m12 12 10 10m-4-4 3-3"/>']];
 function render() {
+  if (drag) return; // it is drawn when you let go
   const inside = db.status.user && db.status.family, [v, a] = route(), key = inside ? v + a : 'gate' + gate + !!db.status.user, cur = {list: 'lists', meal: 'meals', kid: 'kids', upkeep: 'house', reference: 'house', pack: 'house'}[v] || v;
   const ready = inside && db.COLS.every(c => db.status.loaded.has(c) || db.status.blocked.has(c));
   const t = document.createElement('template'); t.innerHTML = inside ? ready ? V[v](a) : '' : gateView();
@@ -168,9 +169,9 @@ function render() {
   if (key !== last) { scrollTo(0, 0); tidy = false; if ($('q')) $('q').value = query; }
   last = key;
 }
-let queued; const soon = () => { queued ??= requestAnimationFrame(() => { queued = null; render(); }); };
+let queued, drag = null; const soon = () => { queued ??= requestAnimationFrame(() => { queued = null; render(); }); };
 const go = h => { if ('#' + h === location.hash) { render(); scrollTo(0, 0); } else location.hash = h; };
-addEventListener('hashchange', () => { hush(); if ($('dlg').open) $('dlg').close(); render(); });
+addEventListener('hashchange', () => { drop(false); hush(); if ($('dlg').open) $('dlg').close(); render(); });
 for (const e of ['online', 'offline']) addEventListener(e, soon);
 let was = ''; const tick = () => { const c = $('clock'), n = today() + phase(new Date().getHours()); if (c && c.innerHTML !== clock()) c.innerHTML = clock(); if (n !== was) { was = n; soon(); } };
 setInterval(tick, 1000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
@@ -209,7 +210,7 @@ const X = {
   setUsuals(e) {
     sheet('Our usuals at ' + sname(e.s), [F('o', 'One per line, in the order you walk the store', {area: 1, ph: 'Eggs\nButter\nPaper towels'})], {o: mine(e.s).join('\n')}, 'Save', v => {
       const o = orderFrom(v.o), has = db.raw.usuals.has(e.s);
-      if (o.length || has) act([{c: 'usuals', id: e.s, ...(has ? {up: {o: o.length ? o : undefined}} : {set: {o}})}], o.length ? `Saved ${pl(o.length, 'usual')}` : 'Back to suggestions');
+      if (o.length || has) act([{c: 'usuals', id: e.s, ...(has ? {up: {o: o.length ? o : undefined, w: o.length ? reorder(walk(e.s), o) : undefined}} : {set: {o, w: o}})}], o.length ? `Saved ${pl(o.length, 'usual')}` : 'Back to suggestions');
     });
     $('f-o').style.minHeight = '38vh';
   },
@@ -263,6 +264,37 @@ const X = {
   copy(e) { navigator.clipboard.writeText(`Join our family app: open ${location.origin + location.pathname}, add it to your Home Screen, create an account, and enter this code: ${e.c}`).then(() => { $('dlg').close(); toast('Copied. Paste it into a text.'); }, () => {}); },
   update() { hush(); if (stale) location.reload(); else waiting?.postMessage('update'); }
 };
+/* ---------- drag to put a shopping list in order ---------- */
+const spot = d => { // where the row would land, moving the others out of its way
+  const y = d.y - d.y0 + scrollY - d.top0; d.li.style.transform = `translateY(${y}px)`;
+  const mid = d.boxes[d.from].mid + y; d.to = d.boxes.filter((b, i) => i !== d.from && b.mid < mid + (i < d.from ? -d.h : d.h) / 2).length;
+  d.rows.forEach((r, i) => { if (r !== d.li) r.style.transform = i > d.from && i <= d.to ? `translateY(${-d.h}px)` : i < d.from && i >= d.to ? `translateY(${d.h}px)` : ''; });
+};
+const roll = () => { if (!drag) return; const top = 70 - drag.y, low = drag.y - (innerHeight - 150), by = top > 0 ? -top : low > 0 ? low : 0; if (by) { scrollBy(0, Math.max(-14, Math.min(14, by / 5))); spot(drag); } requestAnimationFrame(roll); };
+function saveOrder(s, moved) {
+  const name = li => db.raw.items.get(li.dataset.key)?.n, seq = [...document.querySelectorAll(`[data-list="${s}"] > li`)].map(name).filter(Boolean);
+  const was = db.raw.usuals.get(s), w = reorder(walk(s), seq, moved), up = {w, ...(mine(s).length ? {o: inOrder(mine(s).map(n => ({n})), w).map(x => x.n)} : {})};
+  act([{c: 'usuals', id: s, ...(was ? {up} : {set: up})}]); db.raw.usuals.set(s, {...was, ...up}); // shown at once
+}
+function drop(keep) {
+  const d = drag; if (!d) return; drag = null;
+  d.rows.forEach(r => { r.style.transform = ''; r.classList.remove('lift'); }); d.li.parentNode?.classList.remove('sorting');
+  if (keep && d.to !== d.from && d.li.isConnected) { d.li.parentNode.insertBefore(d.li, d.to > d.from ? d.rows[d.to].nextSibling : d.rows[d.to]); const n = db.raw.items.get(d.li.dataset.key)?.n; if (n) saveOrder(d.li.parentNode.dataset.list, n); }
+  render();
+}
+document.addEventListener('pointerdown', ev => {
+  const g = ev.target.closest('[data-grip]'); if (!g || drag || ev.button) return; ev.preventDefault(); g.setPointerCapture(ev.pointerId);
+  const li = g.closest('li'), rows = [...li.parentNode.children], boxes = rows.map(r => { const b = r.getBoundingClientRect(); return {mid: b.top + b.height / 2, h: b.height}; }), from = rows.indexOf(li);
+  drag = {li, rows, boxes, from, to: from, h: boxes[from].h, y: ev.clientY, y0: ev.clientY, top0: scrollY, id: ev.pointerId}; li.classList.add('lift'); li.parentNode.classList.add('sorting'); hush(); roll();
+});
+document.addEventListener('pointermove', ev => { if (drag?.id === ev.pointerId) { drag.y = ev.clientY; spot(drag); } });
+document.addEventListener('pointerup', ev => { if (drag?.id === ev.pointerId) drop(true); });
+document.addEventListener('pointercancel', ev => { if (drag?.id === ev.pointerId) drop(false); });
+document.addEventListener('keydown', ev => {
+  const g = ev.target.closest?.('[data-grip]'), by = {ArrowUp: -1, ArrowDown: 1}[ev.key]; if (!g || !by) return; ev.preventDefault();
+  const li = g.closest('li'), to = by < 0 ? li.previousElementSibling : li.nextElementSibling; if (!to) return;
+  by < 0 ? to.before(li) : to.after(li); const n = db.raw.items.get(li.dataset.key)?.n; if (n) saveOrder(li.parentNode.dataset.list, n); render(); g.focus();
+});
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-a],[data-go]'); if (!t) { if (ev.target === $('dlg')) $('dlg').close(); return; }
   if (t.dataset.go !== undefined) { if (!t.dataset.go) return; if (t.dataset.seg) seg = t.dataset.seg; if ($('dlg').open) $('dlg').close(); go(t.dataset.go); } else X[t.dataset.a]?.(t.dataset); });
 document.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target, k = f.dataset.f, v = Object.fromEntries([...new FormData(f)].map(([n, x]) => [n, n === 'pw' ? x : x.trim()]));
@@ -275,7 +307,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q') { query = e.t
 /* ---------- keep the app itself up to date ---------- */
 // A new version goes in by itself when the app opens or is put away, but never while you are typing.
 let waiting, stale = false; if ('serviceWorker' in navigator) {
-  const typing = () => $('dlg').open || [...$('app').querySelectorAll('input,textarea')].some(x => x.id !== 'q' && x.value);
+  const typing = () => drag || $('dlg').open || [...$('app').querySelectorAll('input,textarea')].some(x => x.id !== 'q' && x.value);
   const fresh = () => { if (typing()) return; if (stale) location.reload(); else waiting?.postMessage('update'); };
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(r => {

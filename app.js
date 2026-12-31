@@ -38,21 +38,20 @@ const V = {
     <section class="sec"><div class="sh"><h2>To buy</h2><button class="txt" data-go="lists">All lists</button></div><div class="strip">${stores.map(([s, nm]) => `<button data-go="list-${s}" style="background:${scol(s)}">${nm}${art(s)}<span class="num">${open(s).length}</span></button>`).join('')}</div></section>${coming()}</div>`;
   },
   lists() {
-    return `<div class="in plain"><h1>Lists</h1></div><div class="stack">${stores.map(([s, n]) => { const o = open(s); return `<button class="st" data-go="list-${s}" style="background:${scol(s)}"><div class="in"><strong>${n}</strong><em>${o.length ? `${o.length} to get: ${esc(o.map(i => i.n).join(', '))}` : s === 'any' ? 'Shows on every grocery list' : 'All done here'}</em></div>${art(s)}</button>`; }).join('')}</div>`;
+    return `<div class="in plain"><h1>Lists</h1></div><div class="stack">${stores.map(([s, n]) => { const o = open(s); return `<button class="st" data-go="list-${s}" style="background:${scol(s)}"><div class="in"><strong>${n}</strong><em>${o.length ? `${o.length} to get: ${esc(o.map(i => i.n).join(', '))}` : 'All done here'}</em></div>${art(s)}</button>`; }).join('')}</div>`;
   },
   list(s) {
     if (!sname(s)) return V.lists();
-    const all = items(), food = s !== 'hd' && s !== 'any', o = open(s), an = food ? open('any') : [], dn = inCart(s);
+    const all = items(), o = open(s), dn = inCart(s);
     const groups = s === 'hd' ? [...new Set(o.map(i => i.p || 'Everything else'))].sort() : [''];
-    const listed = all.filter(i => !i.done && (i.s === s || (food && i.s === 'any'))).map(i => i.n), own = mine(s), has = new Set(listed.map(n => n.toLowerCase()));
+    const listed = all.filter(i => !i.done && i.s === s).map(i => i.n), own = mine(s), has = new Set(listed.map(n => n.toLowerCase()));
     const us = own.length ? own.filter(n => !has.has(n.toLowerCase())) : usuals(s, db.raw.usuals.get(s)?.n, listed);
     const occasional = () => { const all = some(s), left = all.filter(n => !has.has(n.toLowerCase()) && !own.some(u => u.toLowerCase() === n.toLowerCase())); return `<section class="sec" id="occasional"><div class="sh"><h2>Occasional</h2><button class="txt" data-a="setSome" data-s="${s}">${all.length ? 'Edit' : 'Add items'}</button></div>${left.length ? `<div class="chips">${left.map(u => chip(u, 'usual')).join('')}</div>` : `<p class="mute">${all.length ? 'They’re all on the list.' : 'Things you only buy once in a while.'}</p>`}</section>`; };
     const chip = (u, a) => `<button class="chip" data-a="${a}" data-s="${s}" data-n="${esc(u)}">${esc(u)}${a === 'hide' ? ' ×' : ''}</button>`;
-    return head(scol(s), ['lists', 'Lists'], sname(s), s === 'any' ? 'These show on every grocery list until one of you buys them' : o.length || an.length ? `${o.length} to get${an.length ? `, plus ${an.length} from any store` : ''}` : 'All done here', art(s)) +
+    return head(scol(s), ['lists', 'Lists'], sname(s), o.length ? `${o.length} to get` : 'All done here', art(s)) +
     `<div class="in"><form class="add" data-f="item" data-id="${s}"><input id="add" name="n" autocomplete="off" enterkeyhint="done" placeholder="${esc('Add to ' + sname(s))}" aria-label="${esc('Add to ' + sname(s))}"><button aria-label="Add">${I.plus}</button></form>
     ${groups.map(g => `${g ? `<h2 style="margin:26px 0 4px">${esc(g)}</h2>` : ''}<ul data-list="${s}" style="margin-top:8px">${o.filter(i => !g || (i.p || 'Everything else') === g).map(item).join('')}</ul>`).join('')}
     ${!o.length ? '<p class="empty">Nothing on this list. Add something above, or tap one below.</p>' : ''}
-    ${an.length ? `<section class="sec"><h2>Any store</h2><p class="mute sm">Grab these if you see them. They clear from every list.</p><ul data-list="any">${an.map(item).join('')}</ul></section>` : ''}
     ${dn.length ? `<section class="sec"><div class="sh"><h2>In the cart</h2><button class="txt" data-a="clear" data-s="${s}">Clear ${dn.length}</button></div><ul>${dn.map(item).join('')}</ul></section>` : ''}
     ${own.length ? `<section class="sec"><div class="sh"><h2>Our usuals</h2><button class="txt" data-a="setUsuals" data-s="${s}">Edit</button></div>${us.length ? `${us.length > 1 ? `<button class="btn alt" style="margin:4px 0 14px" data-a="allUsuals" data-s="${s}">Add all ${us.length}</button>` : ''}<div class="chips">${us.map(u => chip(u, 'usual')).join('')}</div>` : '<p class="mute">They’re all on the list.</p>'}</section>${occasional()}`
     : `<section class="sec">${us.length ? `<div class="sh"><h2>${tidy ? 'Tap to stop suggesting' : 'Suggestions'}</h2><button class="txt" data-a="tidy">${tidy ? 'Done' : 'Edit'}</button></div><div class="chips">${us.map(u => chip(u, tidy ? 'hide' : 'usual')).join('')}</div>` : ''}<button class="btn alt" style="margin-top:16px" data-a="setUsuals" data-s="${s}">Use our own list</button></section>${some(s).length ? occasional() : ''}`}</div>`;
@@ -70,7 +69,7 @@ const V = {
     const sk = skipOf(m), n = m.g.length - sk.length, d = [...Array(7)].map((_, j) => iso(day(j))).find(x => plan(x) === i);
     return head('var(--b2)', ['meals', 'Meals'], m.n, [m.t.split(',').filter(Boolean).join(', '), d && (d === today() ? 'On for tonight' : 'On for ' + fmt(dt(d), {weekday: 'long'}))].filter(Boolean).join('. '), plate(m.k).replace('class="plate"', 'class="art"')) +
     `<div class="in"><section class="sec" style="padding-top:24px"><div class="sh"><h2>Ingredients</h2><button class="txt" data-a="editMeal" data-id="${i}">Edit</button></div>${m.g.length ? '<p class="mute sm">Tap anything you already have at home.</p>' : '<p class="empty">No ingredients yet. Tap Edit to add them.</p>'}
-    <ul>${m.g.map((g, j) => { const h = sk.includes(j); return `<li class="${h ? 'done' : ''}"><button class="row" data-a="have" data-id="${i}" data-j="${j}" role="checkbox" aria-checked="${h}" aria-label="Have ${esc(g.n)}"><span class="ck">${I.check}</span><span class="g"><b>${esc(g.n)}</b>${g.q ? `<span>${esc(g.q)}</span>` : ''}</span><span class="mute sm">${h ? 'Have it' : esc(sname(g.s) || 'Any store')}</span></button></li>`; }).join('')}</ul>
+    <ul>${m.g.map((g, j) => { const h = sk.includes(j); return `<li class="${h ? 'done' : ''}"><button class="row" data-a="have" data-id="${i}" data-j="${j}" role="checkbox" aria-checked="${h}" aria-label="Have ${esc(g.n)}"><span class="ck">${I.check}</span><span class="g"><b>${esc(g.n)}</b>${g.q ? `<span>${esc(g.q)}</span>` : ''}</span><span class="mute sm">${h ? 'Have it' : esc(sname(g.s) || sname(usualStore(g.n)))}</span></button></li>`; }).join('')}</ul>
     ${m.note ? `<h2 style="margin-top:26px">Notes</h2><p style="white-space:pre-line;margin-top:8px">${esc(m.note)}</p>` : ''}
     <div style="display:grid;gap:10px;margin-top:16px">${m.g.length ? `<button class="btn" data-a="shopMeal" data-id="${i}" ${n ? '' : 'disabled'}>${n ? `Add ${pl(n, 'ingredient')} to our lists` : 'You have everything'}</button>` : ''}<button class="btn alt" data-a="planMeal" data-id="${i}">Put it on the week</button></div></section></div>`;
   },
@@ -115,7 +114,16 @@ function coming() {
   const l = [...kids(), ...parents().filter(p => p.bday)].map(k => ({k, b: nextBirthday(k.bday)})).concat(wed() ? {b: wed()} : []).sort((x, y) => x.b.n - y.b.n);
   return l.length ? `<section class="sec"><h2>Coming up</h2><ul>${l.map(({k, b}) => { if (!k) return `<li><button class="row" data-go="parents"><span class="g"><b>${nth(b.age)} anniversary</b><span>${short(b.d)}</span></span><span class="num">${b.n ? pl(b.n, 'day') : 'Today'}</span></button></li>`; const g = gifts(k); return `<li><button class="row" data-go="kid-${k.id}" data-seg="Gifts"><span class="g"><b>${k.r ? esc(k.n) + '’s birthday' : `${esc(k.n)} turns ${b.age}`}</b><span>${short(b.d)}${isMe(k) ? '' : `. ${g.length ? `${pl(g.length, 'gift idea')}, ${g.filter(x => x.b).length} bought` : 'No gift ideas yet'}`}</span></span><span class="num">${b.n ? pl(b.n, 'day') : 'Today'}</span></button></li>`; }).join('')}</ul></section>` : '';
 }
-const inCart = s => items().filter(i => i.done && (i.s === s || (i.s === 'any' && s !== 'hd')));
+// An ingredient with no store goes where you already buy it, or to Vons.
+const usualStore = n => { const k = n.toLowerCase(), has = f => stores.find(([s]) => f(db.raw.usuals.get(s) || {}).some(x => x.toLowerCase() === k))?.[0]; return has(u => u.o || []) || has(u => u.oc || []) || has(u => Object.keys(u.n || {}).filter(x => u.n[x] > 0)) || 'vons'; };
+// The old "Any store" list became Target. This moves what was on it, once.
+function moveAny() {
+  if (!['items', 'usuals'].every(c => db.status.loaded.has(c))) return;
+  const old = db.raw.usuals.get('any'), ops = list('items').filter(i => i.s === 'any').map(i => ({c: 'items', id: i.id, up: {s: 'target'}}));
+  if (old) ops.push(...(db.raw.usuals.has('target') ? [] : [{c: 'usuals', id: 'target', set: {...old}}]), {c: 'usuals', id: 'any', del: true});
+  if (ops.length) db.write(ops, failed);
+}
+const inCart = s => items().filter(i => i.done && i.s === s);
 const skipOf = m => skip[m.id] ??= m.g.map((g, j) => g.s === 'pantry' ? j : -1).filter(j => j >= 0);
 const head = (c, back, title, sub, a) => `<header class="top" style="--c:${c}"><div class="in"><button class="back" data-go="${back[0]}">${I.back}${back[1]}</button><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${a}</header>`;
 const item = i => { const by = i.done && who(i.by), n = count(i), sub = [i.done && n > 1 && 'Quantity ' + n, !plain(i.q) && i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-key="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button>${i.done ? '' : `<span class="step" role="group" aria-label="How many: ${esc(i.n)}">${n > 1 ? `<button data-key="less" data-a="less" data-id="${i.id}" aria-label="One less">${I.minus}</button><b data-key="n" aria-live="polite">${n}</b>` : ''}<button data-key="more" data-a="more1" data-id="${i.id}" aria-label="One more">${I.plus}</button></span>`}<button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button>${i.done ? '' : `<button class="grip" data-grip aria-label="Move ${esc(i.n)}. Drag, or use the up and down arrow keys">${I.grip}</button>`}</div></li>`; };
@@ -172,6 +180,7 @@ function render() {
   if (drag) return; // it is drawn when you let go
   const inside = db.status.user && db.status.family, [v, a] = route(), key = inside ? v + a : 'gate' + gate + !!db.status.user, cur = {list: 'lists', meal: 'meals', kid: db.raw.kids.get(a)?.r ? 'parents' : 'kids', upkeep: 'house', reference: 'house', pack: 'house'}[v] || v;
   const ready = inside && db.COLS.every(c => db.status.loaded.has(c) || db.status.blocked.has(c));
+  if (ready) moveAny();
   const t = document.createElement('template'); t.innerHTML = inside ? ready ? V[v](a) : '' : gateView();
   if (key !== last) $('app').replaceChildren(t.content); else morph($('app'), t.content);
   document.body.classList.toggle('nonav', !inside); $('off').hidden = navigator.onLine || !inside;
@@ -197,7 +206,7 @@ const noteOp = (s, n, q) => ({c: 'usuals', id: s, note: [nkey(n), plain(q) ? '' 
 const keepNote = i => i.q && !i.m && !plain(i.q) && !noted(i.s, i.n) ? [noteOp(i.s, i.n, i.q)] : [];
 const addOps = l => l.map((x, i) => ({c: 'items', id: newId(), set: {...withNote(x, noted(x.s, x.n)), at: Date.now() - i, by: db.uid()}}));
 const learn = l => { for (const s of new Set(l.map(x => x.s))) db.usual(s, l.filter(x => x.s === s).map(x => x.n), 1); };
-function shop(g) { const {add, had} = toShop(items(), g); act(addOps(add.map(x => ({...x, m: true}))), add.length ? `Added ${add.length}${had ? `, ${had} already listed` : ''}` : 'Already on your lists', ['lists', 'See lists']); }
+function shop(g) { const {add, had} = toShop(items(), g, usualStore); act(addOps(add.map(x => ({...x, m: true}))), add.length ? `Added ${add.length}${had ? `, ${had} already listed` : ''}` : 'Already on your lists', ['lists', 'See lists']); }
 
 // All turns into None once every day is lit; a chore needs at least one day before it can be saved.
 const dayBoxes = () => [...$('dlg').querySelectorAll('.days input')], daysNow = () => { const l = dayBoxes(), n = l.filter(x => x.checked).length; if (!l.length) return; $('dlg').querySelector('[data-a=allDays]').textContent = n === 7 ? 'None' : 'All'; const b = $('dlg').querySelector('form>.btn'); b.disabled = !n; b.textContent = n ? 'Save' : 'Pick at least one day'; };
@@ -224,7 +233,7 @@ const X = {
   editItem(e) { const i = db.raw.items.get(e.id), q = i && (plain(i.q) ? String(count(i)) : i.q); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note (we’ll remember it)'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], {...i, q}, 'Save', v => act([{c: 'items', id: e.id, up: {...v, ...(plain(i.q) || plain(v.q) ? {x: 0} : {})}}, ...(v.q !== q || !i.m ? [noteOp(v.s, v.n, v.q)] : [])], 'Saved'), () => act([{c: 'items', id: e.id, del: true}, ...keepNote(i)], 'Deleted ' + i.n)); },
   usual(e) { const l = [{s: e.s, n: e.n, q: '', p: '', done: false}]; act(addOps(l), 'Added ' + e.n); learn(l); },
   tidy() { tidy = !tidy; render(); }, hide(e) { db.usual(e.s, [e.n], null); soon(); },
-  allUsuals(e) { const has = new Set(items().filter(i => !i.done && (i.s === e.s || (i.s === 'any' && e.s !== 'hd'))).map(i => i.n.toLowerCase())), l = mine(e.s).filter(n => !has.has(n.toLowerCase())).map(n => ({s: e.s, n, q: '', p: '', done: false})); act(addOps(l), 'Added ' + pl(l.length, 'item')); },
+  allUsuals(e) { const has = new Set(items().filter(i => !i.done && i.s === e.s).map(i => i.n.toLowerCase())), l = mine(e.s).filter(n => !has.has(n.toLowerCase())).map(n => ({s: e.s, n, q: '', p: '', done: false})); act(addOps(l), 'Added ' + pl(l.length, 'item')); },
   setSome(e) {
     sheet('Occasional at ' + sname(e.s), [F('oc', 'One per line', {area: 1, ph: 'Olive oil\nBatteries\nBirthday cake'})], {oc: some(e.s).join('\n')}, 'Save', v => {
       const oc = orderFrom(v.oc), has = db.raw.usuals.has(e.s);

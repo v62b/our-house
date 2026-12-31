@@ -5,11 +5,11 @@ export const dt = s => new Date(s + 'T12:00:00');
 export const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 export const phase = h => h < 5 || h >= 20 ? 'night' : h < 7 ? 'dawn' : h < 17 ? 'day' : 'dusk';
 
-export const stores = [['costco', 'Costco', '--b1'], ['tj', "Trader Joe's", '--b2'], ['sprouts', 'Sprouts', '--b3'], ['vons', 'Vons', '--b4'], ['hd', 'Home Depot', '--b5'], ['any', 'Any store', '--b6']];
+export const stores = [['costco', 'Costco', '--b1'], ['tj', "Trader Joe's", '--b2'], ['sprouts', 'Sprouts', '--b3'], ['vons', 'Vons', '--b4'], ['hd', 'Home Depot', '--b5'], ['target', 'Target', '--b6']];
 export const sname = s => stores.find(x => x[0] === s)?.[1] || '';
 const squash = s => s.toLowerCase().replace(/[^a-z]/g, '');
 
-export const starterUsuals = {costco: ['Paper towels', 'Eggs', 'Rotisserie chicken', 'Bananas', 'Coffee beans', 'String cheese', 'Dish pods', 'Laundry detergent'], tj: ['Mandarin orange chicken', 'Sourdough', 'Hummus', 'Frozen fried rice', 'Dark chocolate', 'Flowers'], sprouts: ['Apples', 'Avocados', 'Bulk almonds', 'Baby carrots', 'Berries', 'Sparkling water'], vons: ['Milk', 'Sandwich bread', 'Butter', 'Yogurt', 'Cereal', 'Ice cream'], hd: ['Trash bags', 'AA batteries', 'LED bulbs', 'Furnace filter', 'Wood screws'], any: ['Milk', 'Tortillas', 'Ketchup', 'Bananas']};
+export const starterUsuals = {costco: ['Paper towels', 'Eggs', 'Rotisserie chicken', 'Bananas', 'Coffee beans', 'String cheese', 'Dish pods', 'Laundry detergent'], tj: ['Mandarin orange chicken', 'Sourdough', 'Hummus', 'Frozen fried rice', 'Dark chocolate', 'Flowers'], sprouts: ['Apples', 'Avocados', 'Bulk almonds', 'Baby carrots', 'Berries', 'Sparkling water'], vons: ['Milk', 'Sandwich bread', 'Butter', 'Yogurt', 'Cereal', 'Ice cream'], hd: ['Trash bags', 'AA batteries', 'LED bulbs', 'Furnace filter', 'Wood screws'], target: ['Shampoo', 'Toothpaste', 'Kids’ socks', 'Birthday cards', 'Wrapping paper', 'Crayons', 'Sunscreen', 'Light bulbs']};
 /* what you add most, then a few starters; null means "stop suggesting this" */
 export function usuals(store, counts = {}, taken = []) {
   const no = new Set(taken.map(x => x.toLowerCase()));
@@ -59,12 +59,13 @@ export const fromLines = t => t.split('\n').map(l => l.trim()).filter(Boolean).m
 }).filter(g => g.n);
 
 /* which ingredients still need to go on a list, given what is already there */
-export function toShop(items, ingredients) {
+// 'any' is an ingredient with no store named; where() picks its list
+export function toShop(items, ingredients, where = () => 'vons') {
   const open = items.filter(i => !i.done), add = [];
   let had = 0;
   for (const g of ingredients) {
-    const s = g.s === 'pantry' ? 'any' : g.s, k = g.n.toLowerCase();
-    if ([...open, ...add].some(i => i.n.toLowerCase() === k && (i.s === s || i.s === 'any'))) { had++; continue; }
+    const free = g.s === 'pantry' || g.s === 'any', s = free ? where(g.n) : g.s, k = g.n.toLowerCase();
+    if ([...open, ...add].some(i => i.n.toLowerCase() === k && (free || i.s === s))) { had++; continue; }
     add.push({s, n: g.n, q: g.q || '', p: '', done: false});
   }
   return {add, had};

@@ -1,7 +1,7 @@
 import test from 'node:test';import a from 'node:assert/strict';import * as c from '../core.js';
 test('ingredient lines',()=>{a.deepEqual(c.fromLines("Noodles, 1 bag, Vons\nCarrots, 4, trader joes\n\nSalt, pantry\nMilk\nBeans, black, 2 cans"),[{n:'Noodles',q:'1 bag',s:'vons'},{n:'Carrots',q:'4',s:'tj'},{n:'Salt',q:'',s:'pantry'},{n:'Milk',q:'',s:'any'},{n:'Beans',q:'black, 2 cans',s:'any'}]);
  for(const m of c.starterMeals)a.deepEqual(c.fromLines(c.toLines(m.g)),m.g)});
-test('shopping skips what is listed',()=>{const r=c.toShop([{n:'eggs',s:'costco',done:false},{n:'Milk',s:'any',done:false},{n:'Bread',s:'vons',done:true}],[{n:'Eggs',s:'costco'},{n:'Milk',s:'vons'},{n:'Bread',s:'vons'},{n:'Bread',s:'vons'},{n:'Eggs',s:'tj'}]);a.equal(r.had,3);a.deepEqual(r.add.map(x=>x.n+x.s),['Breadvons','Eggstj'])});
+test('shopping skips what is listed',()=>{const r=c.toShop([{n:'eggs',s:'costco',done:false},{n:'Milk',s:'tj',done:false},{n:'Bread',s:'vons',done:true}],[{n:'Eggs',s:'costco'},{n:'Milk',s:'any'},{n:'Bread',s:'vons'},{n:'Bread',s:'vons'},{n:'Eggs',s:'tj'}]);a.equal(r.had,3);a.deepEqual(r.add.map(x=>x.n+x.s),['Breadvons','Eggstj'])});
 test('dates stay local across clock changes and year end',()=>{a.equal(c.iso(c.day(1,new Date(2026,11,31,23,59))),'2027-01-01');a.equal(c.iso(c.day(1,new Date(2027,2,13,23,0))),'2027-03-14');a.equal(c.iso(c.day(0,new Date(2027,2,14,0,5))),'2027-03-14')});
 test('sky',()=>a.deepEqual([4,5,7,16,17,19,20].map(c.phase),['night','dawn','day','day','dusk','dusk','night']));
 test('usuals learn, hide and avoid repeats',()=>{const u=c.usuals('vons',{Bagels:3,Milk:null,Butter:1},['yogurt']);a.equal(u[0],'Bagels');a.ok(!u.includes('Milk')&&!u.includes('Yogurt'));a.equal(u.filter(x=>x==='Butter').length,1)});
@@ -10,6 +10,7 @@ test('dragging keeps absent items by their neighbors',()=>{a.deepEqual(c.reorder
 test('how many',()=>a.deepEqual([{},{x:2},{q:'3'},{q:'3',x:-1},{q:'1.5 lb',x:1},{x:-4}].map(c.count),[1,3,3,2,2,1]));
 test('remembered notes',()=>{const w=(q,t)=>{const r=c.withNote({q},t);return [r.q,c.count(r)]};a.deepEqual([w('','brown'),w('3','brown'),w('1 lb','brown'),w('2',undefined)],[['brown',1],['brown',3],['1 lb, brown',1],['2',2]])});
 test('chore days',()=>{a.deepEqual(['','12345','06','2','135'].map(c.dayText),['Every day','Weekdays','Weekends','Tuesdays','Mon, Wed, Fri']);a.ok(c.onDay(undefined,3)&&c.onDay('3',3)&&!c.onDay('3',4))});
+test('no store named',()=>a.deepEqual(c.toShop([],[{n:'Rice',s:'any'},{n:'Salt',s:'pantry'}],n=>n==='Rice'?'tj':'vons').add.map(x=>x.n+x.s),['Ricetj','Saltvons']));
 test('ordinals',()=>a.deepEqual([1,2,3,4,11,12,13,15,21,22,113].map(c.nth),['1st','2nd','3rd','4th','11th','12th','13th','15th','21st','22nd','113th']));
 test('birthdays',()=>{const f=new Date(2026,11,30,23,50);a.deepEqual(c.nextBirthday('2020-02-04',f),{n:36,age:7,d:'2027-02-04'});a.equal(c.nextBirthday('2020-12-30',f).n,0);a.equal(c.nextBirthday('2020-12-29',f).n,364)});
 test('upkeep and money',()=>{const f=new Date(2027,0,10);a.equal(c.dueIn({last:'2026-12-01',e:30},f),-10);a.equal(c.dueText(-1),'1 day overdue');a.equal(c.money(.1+.2),'$0.30');a.equal(c.money(-.5),'-$0.50')});

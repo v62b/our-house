@@ -26,7 +26,7 @@ await at(A, 'list-costco'); await at(B, 'list-costco');
 let t0 = Date.now(); await A.fill('#add', 'Paper plates'); await A.press('#add', 'Enter'); ok('B sees it', await see(B, 'Paper plates')); console.log('     ms', Date.now() - t0);
 await B.fill('#add', 'half typed'); await A.fill('#add', 'Eggs'); await A.press('#add', 'Enter'); await see(B, 'Eggs');
 ok('typing survives an update', await B.evaluate(() => document.activeElement.id === 'add' && document.activeElement.value === 'half typed'));
-await B.click('[aria-label="Edit Eggs"]'); await B.fill('#f-q', '2 dozen'); await B.click('dialog .btn'); ok('edit syncs', await see(A, '2 dozen'));
+await B.click('[aria-label="Edit Eggs"]'); await B.fill('#f-q', '2 dozen'); await B.click('dialog form>.btn'); ok('edit syncs', await see(A, '2 dozen'));
 await B.click('[data-a=tick]:has-text("Paper plates")'); ok('check syncs with name', await see(A, 'Got by Sam')); await shot(A, 'costco');
 await B.click('text=Undo'); ok('undo syncs', await gone(A, 'Got by Sam'));
 // bad signal at the store
@@ -40,7 +40,7 @@ await at(A, 'meals'); await A.click('text=Add eight starter dinners'); await at(
 await B.click('[data-a=pick] >> nth=0'); await B.click('dialog button:has-text("Taco night")'); await at(A, 'home'); ok('dinner tonight syncs', await see(A, 'Taco night'));
 await at(A, 'meals'); await A.waitForTimeout(200); await shot(A, 'meals'); await A.click('[data-a=shopWeek]'); await at(B, 'list-tj'); ok('ingredients land on the right list', await see(B, 'Corn tortillas') && await see(B, 'Salsa'));
 await A.fill('#q', 'salmon'); await A.waitForTimeout(100); ok('search', await A.locator('[data-go^=meal-]').count() === 1); await A.fill('#q', '');
-await A.click('[data-a=newMeal]'); await A.fill('#f-n', 'Soup'); await A.fill('#f-g', 'Noodles, 1 bag, Vons\nSalt, pantry'); await A.click('dialog .btn'); ok('new meal opens', await see(A, 'Noodles')); await shot(A, 'meal');
+await A.click('[data-a=newMeal]'); await A.fill('#f-n', 'Soup'); await A.fill('#f-g', 'Noodles, 1 bag, Vons\nSalt, pantry'); await A.click('dialog form>.btn'); ok('new meal opens', await see(A, 'Noodles')); await shot(A, 'meal');
 await A.click('[data-a=editMeal]'); await A.click('dialog [data-a=del]'); await at(B, 'meals'); await B.waitForTimeout(500); ok('delete syncs', !(await B.innerText('#app')).includes('Soup'));
 await at(A, 'list-costco'); await A.click('[data-a=clear]'); await A.waitForTimeout(200); ok('clear', !(await A.innerText('#app')).includes('In the cart')); await A.click('text=Undo'); ok('undo clear', await see(A, 'In the cart'));
 await at(A, 'home'); await A.click('[data-a=family]'); ok('family name is text, not markup', await see(A, 'Test <i>family</i>')); await A.click('#dlg [data-a=close]');

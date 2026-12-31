@@ -126,7 +126,20 @@ function moveAny() {
 const inCart = s => items().filter(i => i.done && i.s === s);
 const skipOf = m => skip[m.id] ??= m.g.map((g, j) => g.s === 'pantry' ? j : -1).filter(j => j >= 0);
 const head = (c, back, title, sub, a) => `<header class="top" style="--c:${c}"><div class="in"><button class="back" data-go="${back[0]}">${I.back}${back[1]}</button><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${a}</header>`;
-const item = i => { const by = i.done && who(i.by), n = count(i), sub = [i.done && n > 1 && 'Quantity ' + n, !plain(i.q) && i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-key="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button>${i.done ? '' : `<span class="step" role="group" aria-label="How many: ${esc(i.n)}">${n > 1 ? `<button data-key="less" data-a="less" data-id="${i.id}" aria-label="One less">${I.minus}</button><b data-key="n" aria-live="polite">${n}</b>` : ''}<button data-key="more" data-a="more1" data-id="${i.id}" aria-label="One more">${I.plus}</button></span>`}<button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button>${i.done ? '' : `<button class="grip" data-grip aria-label="Move ${esc(i.n)}. Drag, or use the up and down arrow keys">${I.grip}</button>`}</div></li>`; };
+/* A photo belongs to an item at a store, like its note, so it comes back with the item. Each is a small
+   JPEG in its own document beside the usuals, which keeps it on every phone even with no signal. */
+const picId = (s, n) => { let h = 5381n; for (const c of nkey(n)) h = (h * 33n ^ BigInt(c.codePointAt(0))) & 0xffffffffffffn; return `pic-${s}-${h.toString(36)}`; };
+const picOf = i => { const id = picId(i.s, i.n), d = db.raw.usuals.get(id); return d?.img && {id, ...d}; };
+const picUrls = new Map(), picUrl = p => { // one short address per photo, so redrawing the page stays quick
+  const had = picUrls.get(p.id); if (had?.img === p.img) return had.url; if (had) URL.revokeObjectURL(had.url);
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(p.img), c => c.charCodeAt(0))], {type: 'image/jpeg'})); picUrls.set(p.id, {img: p.img, url}); return url; };
+async function shrink(file) { // drawing it again also drops where and when it was taken
+  const src = URL.createObjectURL(file), im = new Image(); im.src = src; try { await im.decode(); } finally { URL.revokeObjectURL(src); }
+  for (let side = 1100, q = .72; side > 300; side *= .8, q -= .06) { const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); const b = c.toDataURL('image/jpeg', q).split(',')[1]; if (b && b.length < 280000) return b; }
+  throw new Error('too big');
+}
+const picField = i => { const p = picOf(i); return `<div class="picbox" id="picbox">${p ? `<button type="button" data-a="pic" data-id="${i.id}" aria-label="See the photo"><img src="${picUrl(p)}" alt=""></button>` : ''}<button type="button" class="btn alt" data-a="addPic" data-id="${i.id}">${I.camera}${p ? 'Change photo' : 'Add a photo'}</button>${p ? `<button type="button" class="txt" data-a="cutPic" data-id="${i.id}">Remove</button>` : ''}</div>`; };
+const item = i => { const by = i.done && who(i.by), n = count(i), sub = [i.done && n > 1 && 'Quantity ' + n, !plain(i.q) && i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-key="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span>${(p => p ? `<span class="pic" data-a="pic" data-id="${i.id}"><img src="${picUrl(p)}" alt="Photo of ${esc(i.n)}"></span>` : '')(picOf(i))}<span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button>${i.done ? '' : `<span class="step" role="group" aria-label="How many: ${esc(i.n)}">${n > 1 ? `<button data-key="less" data-a="less" data-id="${i.id}" aria-label="One less">${I.minus}</button><b data-key="n" aria-live="polite">${n}</b>` : ''}<button data-key="more" data-a="more1" data-id="${i.id}" aria-label="One more">${I.plus}</button></span>`}<button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button>${i.done ? '' : `<button class="grip" data-grip aria-label="Move ${esc(i.n)}. Drag, or use the up and down arrow keys">${I.grip}</button>`}</div></li>`; };
 function mealRows() { const q = query.trim().toLowerCase(); return meals().filter(m => (tag === 'All' || m.t.split(',').includes(tag)) && (!q || m.n.toLowerCase().includes(q) || m.g.some(g => g.n.toLowerCase().includes(q)))).map(m => `<li data-key="${m.id}"><button class="row" data-go="meal-${m.id}">${plate(m.k)}<span class="g"><b>${esc(m.n)}</b><span>${esc(m.g.filter(g => g.s !== 'pantry').slice(0, 4).map(g => g.n).join(', '))}</span></span></button></li>`).join('') || '<li class="empty">No meals match. Try another ingredient, or add a new meal.</li>'; }
 
 /* ---------- before you are in ---------- */
@@ -204,6 +217,9 @@ const nkey = n => n.toLowerCase(), noted = (s, n) => db.raw.usuals.get(s)?.t?.[n
 const noteOp = (s, n, q) => ({c: 'usuals', id: s, note: [nkey(n), plain(q) ? '' : q]});
 // A note typed before notes were remembered is kept when its item leaves the list. Meal amounts (m) are not notes.
 const keepNote = i => i.q && !i.m && !plain(i.q) && !noted(i.s, i.n) ? [noteOp(i.s, i.n, i.q)] : [];
+// A renamed or moved item takes its photo along.
+const movePic = (i, v) => { const p = picOf(i), to = picId(v.s, v.n); return p && to !== p.id && !db.raw.usuals.has(to) ? [{c: 'usuals', id: to, set: {s: v.s, n: nkey(v.n), img: p.img, at: p.at, by: p.by}}] : []; };
+let picker; // held so the phone doesn't drop it while the camera is open
 const addOps = l => l.map((x, i) => ({c: 'items', id: newId(), set: {...withNote(x, noted(x.s, x.n)), at: Date.now() - i, by: db.uid()}}));
 const learn = l => { for (const s of new Set(l.map(x => x.s))) db.usual(s, l.filter(x => x.s === s).map(x => x.n), 1); };
 function shop(g) { const {add, had} = toShop(items(), g, usualStore); act(addOps(add.map(x => ({...x, m: true}))), add.length ? `Added ${add.length}${had ? `, ${had} already listed` : ''}` : 'Already on your lists', ['lists', 'See lists']); }
@@ -230,7 +246,17 @@ const X = {
   tick(e) { const i = db.raw.items.get(e.id); if (i) act([{c: 'items', id: e.id, up: {done: !i.done, by: db.uid()}}, ...keepNote(i)], i.done ? '' : 'Got ' + i.n); },
   step(id, by) { const i = db.raw.items.get(id); if (!i || count({...i, x: (i.x || 0) + by}) === count(i)) return; act([{c: 'items', id, inc: {x: by}}]); db.raw.items.set(id, {...i, x: (i.x || 0) + by}); }, // shown at once
   more1(e) { X.step(e.id, 1); }, less(e) { X.step(e.id, -1); },
-  editItem(e) { const i = db.raw.items.get(e.id), q = i && (plain(i.q) ? String(count(i)) : i.q); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note (we’ll remember it)'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], {...i, q}, 'Save', v => act([{c: 'items', id: e.id, up: {...v, ...(plain(i.q) || plain(v.q) ? {x: 0} : {})}}, ...(v.q !== q || !i.m ? [noteOp(v.s, v.n, v.q)] : [])], 'Saved'), () => act([{c: 'items', id: e.id, del: true}, ...keepNote(i)], 'Deleted ' + i.n)); },
+  editItem(e) { const i = db.raw.items.get(e.id), q = i && (plain(i.q) ? String(count(i)) : i.q); if (i) sheet('Edit item', [F('n', 'Item', {r: 1}), F('q', 'Amount, size or note (we’ll remember it)'), F('s', 'Store', {o: stores.map(s => [s[0], s[1]])}), ...(i.s === 'hd' ? [F('p', 'Project', {ph: 'Paint the bedroom'})] : [])], {...i, q}, 'Save', v => act([...movePic(i, v), {c: 'items', id: e.id, up: {...v, ...(plain(i.q) || plain(v.q) ? {x: 0} : {})}}, ...(v.q !== q || !i.m ? [noteOp(v.s, v.n, v.q)] : [])], 'Saved'), () => act([{c: 'items', id: e.id, del: true}, ...keepNote(i)], 'Deleted ' + i.n)); if (i) $('dlg').querySelector('form>.btn').insertAdjacentHTML('beforebegin', picField({id: e.id, ...i})); },
+  pic(e) { const i = db.raw.items.get(e.id), p = i && picOf(i); if (p) panel(i.n, `<img class="big" src="${picUrl(p)}" alt="Photo of ${esc(i.n)}">${i.q && !plain(i.q) ? `<p>${esc(i.q)}</p>` : ''}`); },
+  addPic(e) {
+    const f = picker = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    f.onchange = async () => {
+      const i = db.raw.items.get(e.id), box = $('picbox'); if (!f.files[0] || !i) return; if (box) box.querySelector('.btn').textContent = 'Adding…';
+      try { const img = await shrink(f.files[0]); act([{c: 'usuals', id: picId(i.s, i.n), set: {s: i.s, n: nkey(i.n), img, at: Date.now(), by: db.uid()}}], 'Photo added'); await new Promise(ok => setTimeout(ok, 120)); } catch (x) { console.warn('photo', x); toast('That photo didn’t work. Try another one.'); }
+      if ($('picbox') === box && box) box.outerHTML = picField({id: e.id, ...i});
+    }; f.click();
+  },
+  cutPic(e) { const i = db.raw.items.get(e.id); if (!i) return; act([{c: 'usuals', id: picId(i.s, i.n), del: true}], 'Photo removed'); db.raw.usuals.delete(picId(i.s, i.n)); $('picbox').outerHTML = picField({id: e.id, ...i}); },
   usual(e) { const l = [{s: e.s, n: e.n, q: '', p: '', done: false}]; act(addOps(l), 'Added ' + e.n); learn(l); },
   tidy() { tidy = !tidy; render(); }, hide(e) { db.usual(e.s, [e.n], null); soon(); },
   allUsuals(e) { const has = new Set(items().filter(i => !i.done && i.s === e.s).map(i => i.n.toLowerCase())), l = mine(e.s).filter(n => !has.has(n.toLowerCase())).map(n => ({s: e.s, n, q: '', p: '', done: false})); act(addOps(l), 'Added ' + pl(l.length, 'item')); },

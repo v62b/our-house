@@ -71,6 +71,11 @@ textarea{min-height:120px;resize:vertical}input::placeholder,textarea::placehold
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:8px 15px;border-radius:12px;background:var(--b5);color:var(--lit);font-weight:500}
 .chip[aria-pressed=true]{background:var(--b1);color:#fff}
+.kidbar{display:flex;align-items:center;gap:4px;margin:0 -12px 22px 0}
+.who{display:flex;flex:1;min-width:0;gap:4px;padding:5px;border-radius:20px;background:#0b299f;overflow-x:auto;scrollbar-width:none}
+.who button{flex:1 0 0;min-width:max-content;min-height:54px;padding:0 16px;border-radius:15px;text-align:center;font:400 23px/1.1 'Young Serif',serif;color:#c9d6ff}
+.who [aria-pressed=true]{background:#fff;color:#0a2399}
+.tiny{width:44px;height:44px;flex:none;display:grid;place-items:center;color:#fff}.tiny svg{width:18px;height:18px}
 .seg{display:flex;gap:4px;background:var(--b6);border-radius:16px;padding:4px;margin-top:20px}
 .seg button{flex:1;text-align:center;min-height:44px;border-radius:12px;color:var(--mute);font-weight:600;font-size:15px}
 .seg [aria-pressed=true]{background:var(--b1);color:#fff}

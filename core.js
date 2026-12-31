@@ -50,3 +50,39 @@ export const starterMeals = [
   ['Grilled salmon and rice', 'Grill,Quick', 'fish', 'Salmon,1.5 lb,costco;Asparagus,1 bunch,sprouts;Jasmine rice,1 bag,tj;Lemon,1,sprouts;Soy sauce,pantry'],
   ['Breakfast for dinner', 'Quick,Kid favorite', 'cake', 'Pancake mix,1 box,tj;Eggs,1 dozen,costco;Bacon,1 pack,costco;Berries,1 box,sprouts;Maple syrup,pantry']
 ].map(([n, t, k, a]) => ({n, t, k, g: g(a)}));
+
+export const diff = (s, from = new Date()) => Math.round((dt(s) - day(0, from)) / 864e5);
+export const plus = (s, n) => iso(day(n, dt(s)));
+export const money = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round((+n || 0) * 100) / 100).toFixed(2);
+export function nextBirthday(bday, from = new Date()) {
+  const b = dt(bday), t = day(0, from); let y = t.getFullYear();
+  const on = y => new Date(y, b.getMonth(), b.getDate(), 12);
+  if (iso(on(y)) < iso(t)) y++;
+  return {n: diff(iso(on(y)), from), age: y - b.getFullYear(), d: iso(on(y))};
+}
+export const dueIn = (u, from) => diff(plus(u.last, u.e), from);
+export const dueText = n => n < 0 ? pl(-n, 'day') + ' overdue' : n === 0 ? 'Due today' : n < 45 ? 'Due in ' + pl(n, 'day') : 'Due in about ' + pl(Math.round(n / 30), 'month');
+export const sizeNames = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Swimsuit', 'Socks'];
+export const starterJobs = [['Change the furnace filter', 90], ['Test smoke detectors', 180], ['Oil change', 180], ['Clean the dryer vent', 365], ['Flush the water heater', 365]];
+export const starterPacks = [
+  ['Disneyland day', 'sparks', 'Park tickets on phones;Sunscreen;Hats;Refillable water bottles;Snacks;Portable charger;Stroller;Light jackets for the evening;Autograph book and pen;Bandages for blisters'],
+  ['Baseball game', 'ball', 'Tickets;Gloves for foul balls;Caps;Sunscreen;Clear bag;Sealed water bottles;Peanuts;Blanket or seat pads'],
+  ['Beach day', 'wave', 'Towels;Umbrella;Sunscreen;Sand toys;Cooler with lunch;Change of clothes;Bag for wet things;Baby powder for sandy feet'],
+  ['Weekend away', 'bag', 'Pajamas;Toothbrushes;Phone chargers;Medicines;Favorite stuffed animals;Swimsuits;Car snacks']
+].map(([n, k, i]) => ({n, k, items: i.split(';')}));
+export const refSections = [
+  ['e', 'Emergency', ['Our address', 'Neighbor to call']],
+  ['d', 'Doctors and insurance', ['Pediatrician', 'Dentist', 'Insurance plan', 'Member number', 'Pharmacy', 'Vet']],
+  ['b', 'Babysitter sheet', ['Allergies', 'Bedtime', 'Bedtime routine', 'Screen rules', 'Dog care', 'Where we’ll be']],
+  ['h', 'Around the house', ['Wi-Fi name', 'Wi-Fi password', 'Water shutoff', 'Paint colors']]];
+export const refId = (sec, label) => sec + '-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+/* the usual blanks, then anything the family added */
+export function refRows(sec, docs) {
+  const base = refSections.find(r => r[0] === sec)[2].map(l => ({id: refId(sec, l), l, v: ''})), mine = docs.filter(d => d.sec === sec);
+  return [...base.map(b => mine.find(d => d.id === b.id) || b), ...mine.filter(d => !base.some(b => b.id === d.id)).sort((a, b) => (a.at || 0) - (b.at || 0))].filter(r => !r.hide);
+}
+/* turn a backup file back into changes, ignoring anything unexpected */
+export function fromBackup(text, cols) {
+  const j = JSON.parse(text); if (j?.app !== 'our-house' || typeof j.data !== 'object') throw new Error('not a backup');
+  return cols.flatMap(c => Object.entries(j.data[c] || {}).filter(([id, d]) => /^[\w-]{1,80}$/.test(id) && d && typeof d === 'object' && !Array.isArray(d)).map(([id, set]) => ({c, id, set})));
+}

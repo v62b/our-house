@@ -1,6 +1,6 @@
 import * as db from './store.js';
-import {day, iso, dt, pl, phase, stores, sname, usuals, toLines, fromLines, toShop, starterMeals} from './core.js';
-import {art, plate, I, pn, scene, skyTop} from './art.js';
+import {day, iso, dt, pl, phase, stores, sname, usuals, toLines, fromLines, toShop, starterMeals, plus, money, nextBirthday, dueIn, dueText, sizeNames, starterJobs, starterPacks, refSections, refId, refRows, fromBackup} from './core.js';
+import {art, cake, plate, I, pn, scene, skyTop} from './art.js';
 
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const fmt = (d, o) => d.toLocaleDateString('en-US', o), today = () => iso(day()), scol = s => `var(${stores.find(x => x[0] === s)?.[2]})`;
@@ -10,23 +10,28 @@ const items = () => list('items').sort((a, b) => b.at - a.at), open = s => items
 const meals = () => list('meals').sort((a, b) => a.n.localeCompare(b.n)), meal = i => { const m = db.raw.meals.get(i); return m && {id: i, ...m}; };
 const plan = d => db.raw.plan.get(d)?.m, dinner = v => v === 'out' ? 'Eating out' : meal(v)?.n;
 const who = u => u && u !== db.uid() ? db.status.family?.names?.[u] : '';
-let tag = 'All', query = '', skip = {}, undoOps = null, tt, last = '', gate = 'in', gateErr = '', busy = false, tidy = false;
+let tag = 'All', query = '', skip = {}, undoOps = null, tt, last = '', gate = 'in', gateErr = '', busy = false, tidy = false, seg = 'Gifts';
+const kids = () => list('kids').sort((a, b) => a.bday.localeCompare(b.bday)), of = (c, k) => list(c).filter(x => x.kid === k), get = (c, id) => db.raw[c].get(id);
+const chores = k => of('chores', k).sort((a, b) => a.at - b.at), did = c => c.on === today(), short = s => fmt(dt(s), {month: 'short', day: 'numeric'}).replace(' ', '\u00a0');
+const jobs = () => list('upkeep').sort((a, b) => dueIn(a) - dueIn(b)), packItems = p => list('packing').filter(i => i.pack === p).sort((a, b) => a.done - b.done || a.at - b.at);
 
 /* ---------- home ---------- */
 const clock = () => { const p = new Date().toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}).split(/\s/); return `${p[0]}<small>${p[1] || ''}</small>`; };
 function lights() {
   const t = plan(today()), m = plan(iso(day(1))), food = stores.filter(s => s[0] !== 'hd').reduce((n, s) => n + open(s[0]).length, 0), hd = open('hd').length;
   const d = (title, v) => ({t: title, s: dinner(v) || 'Nothing picked yet', on: !!dinner(v), go: meal(v) ? 'meal-' + v : 'meals'});
-  return [d('Dinner tonight', t), {t: 'Groceries', s: food ? pl(food, 'thing') + ' to get' : 'All stocked up', on: !food, go: 'lists'},
-    d('Dinner tomorrow', m), {t: 'Home Depot', s: hd ? pl(hd, 'thing') + ' to get' : 'Nothing needed', on: !hd, go: 'list-hd'}];
+  const u = jobs()[0], who = kids().map(k => { const c = chores(k.id), n = c.filter(did).length; return c.length && {t: k.n + '’s chores', s: n === c.length ? 'All done today' : `${n} of ${c.length} done`, on: n === c.length, go: 'kid-' + k.id, seg: 'Chores'}; }).filter(Boolean).slice(0, 2);
+  // The door side of the house fills with chores and upkeep once there are some.
+  const spare = [{t: 'Groceries', s: food ? pl(food, 'thing') + ' to get' : 'All stocked up', on: !food, go: 'lists'}, d('Dinner tomorrow', m)];
+  return [d('Dinner tonight', t), ...who, ...spare].slice(0, 3).concat(u ? {t: 'House upkeep', s: u.n + '. ' + dueText(dueIn(u)), on: dueIn(u) >= 0, go: 'upkeep'} : {t: 'Home Depot', s: hd ? pl(hd, 'thing') + ' to get' : 'Nothing needed', on: !hd, go: 'list-hd'});
 }
 const V = {
   home() {
     const l = lights(), n = l.filter(x => x.on).length, ph = phase(new Date().getHours());
     return `<section class="scene ${ph}" style="background:${skyTop(ph)}">${scene(l, ph)}<div class="in"><h1 class="clock" id="clock">${clock()}</h1><p>${fmt(day(), {weekday: 'long', month: 'long', day: 'numeric'})}</p><button class="more" data-a="family" aria-label="Family and settings">${I.dots}</button></div></section>
-    <div class="in"><ul style="margin-top:8px">${l.map(o => `<li><button class="row" data-go="${o.go}">${pn(o.on)}<span class="g"><b>${esc(o.t)}</b><span>${esc(o.s)}</span></span></button></li>`).join('')}</ul>
+    <div class="in"><ul style="margin-top:8px">${l.map(o => `<li><button class="row" data-go="${o.go}"${o.seg ? ` data-seg="${o.seg}"` : ''}>${pn(o.on)}<span class="g"><b>${esc(o.t)}</b><span>${esc(o.s)}</span></span></button></li>`).join('')}</ul>
     <p class="mute sm" style="margin-top:14px">${n === l.length ? 'Every light is on. Nice work.' : `${n} of ${l.length} lights on`}</p>
-    <section class="sec"><div class="sh"><h2>To buy</h2><button class="txt" data-go="lists">All lists</button></div><div class="strip">${stores.map(([s, nm]) => `<button data-go="list-${s}" style="background:${scol(s)}">${nm}${art(s)}<span class="num">${open(s).length}</span></button>`).join('')}</div></section></div>`;
+    <section class="sec"><div class="sh"><h2>To buy</h2><button class="txt" data-go="lists">All lists</button></div><div class="strip">${stores.map(([s, nm]) => `<button data-go="list-${s}" style="background:${scol(s)}">${nm}${art(s)}<span class="num">${open(s).length}</span></button>`).join('')}</div></section>${coming()}</div>`;
   },
   lists() {
     return `<div class="in plain"><h1>Lists</h1></div><div class="stack">${stores.map(([s, n]) => { const o = open(s); return `<button class="st" data-go="list-${s}" style="background:${scol(s)}"><div class="in"><strong>${n}</strong><em>${o.length ? `${o.length} to get: ${esc(o.map(i => i.n).join(', '))}` : s === 'any' ? 'Shows on every grocery list' : 'All done here'}</em></div>${art(s)}</button>`; }).join('')}</div>`;
@@ -60,13 +65,48 @@ const V = {
     <ul>${m.g.map((g, j) => { const h = sk.includes(j); return `<li class="${h ? 'done' : ''}"><button class="row" data-a="have" data-id="${i}" data-j="${j}" role="checkbox" aria-checked="${h}" aria-label="Have ${esc(g.n)}"><span class="ck">${I.check}</span><span class="g"><b>${esc(g.n)}</b>${g.q ? `<span>${esc(g.q)}</span>` : ''}</span><span class="mute sm">${h ? 'Have it' : esc(sname(g.s) || 'Any store')}</span></button></li>`; }).join('')}</ul>
     ${m.note ? `<h2 style="margin-top:26px">Notes</h2><p style="white-space:pre-line;margin-top:8px">${esc(m.note)}</p>` : ''}
     <div style="display:grid;gap:10px;margin-top:16px">${m.g.length ? `<button class="btn" data-a="shopMeal" data-id="${i}" ${n ? '' : 'disabled'}>${n ? `Add ${pl(n, 'ingredient')} to our lists` : 'You have everything'}</button>` : ''}<button class="btn alt" data-a="planMeal" data-id="${i}">Put it on the week</button></div></section></div>`;
+  },
+  kids() { const k = kids()[0]; return k ? V.kid(k.id) : `<div class="in"><div class="plain"><h1>Kids</h1></div>${blocked('kids') || `<p class="mute" style="margin:18px 0">Birthdays, gift ideas, sizes, funny quotes, chores and allowance, for each kid.</p><button class="btn" data-a="kid">Add a kid</button>`}</div>`; },
+  kid(i) {
+    const all = kids(), k = all.find(x => x.id === i) || all[0]; if (!k) return V.kids();
+    const b = nextBirthday(k.bday), more = (a, x, n) => `<button class="more" data-a="${a}" data-k="${k.id}" data-id="${x}" aria-label="Edit ${esc(n)}">${I.dots}</button>`, title = (t, a, l) => `<div class="sh" style="margin-top:22px"><h2>${t}</h2><button class="txt" data-a="${a}" data-k="${k.id}">${l}</button></div>`;
+    const T = {
+      Gifts: () => title('Gift ideas', 'gift', 'Add an idea') + `<ul>${of('gifts', k.id).sort((x, y) => x.b - y.b || y.at - x.at).map(g => `<li data-key="${g.id}"><div class="row ${g.b ? 'done' : ''}"><button class="hit" data-a="bought" data-id="${g.id}" role="checkbox" aria-checked="${!!g.b}"><span class="ck">${I.check}</span><span class="g"><b>${esc(g.n)}</b><span>${[g.b ? 'Bought' : '', g.w ? 'From ' + esc(g.w.replace(/^Us$/, 'us')) : g.b ? '' : 'No one has it yet'].filter(Boolean).join('. ')}</span></span></button>${/^https?:\/\//i.test(g.u || '') ? `<a class="txt" href="${esc(g.u)}" target="_blank" rel="noopener">Link</a>` : ''}${g.c ? `<span class="num">$${esc(g.c)}</span>` : ''}${more('gift', g.id, g.n)}</div></li>`).join('') || '<li class="empty">No ideas yet. Add one when they point at something in a store.</li>'}</ul><section class="sec"><h2>Last year they got</h2><button class="row" data-a="lastYear" data-k="${k.id}"><span class="g" style="white-space:pre-line">${esc(k.last) || '<span>Tap to add</span>'}</span></button></section>`,
+      Sizes: () => `<div class="sz">${sizeNames.map(z => `<button data-a="size" data-k="${k.id}" data-z="${z}">${z}<strong>${esc(k.sizes?.[z]) || 'Add'}</strong></button>`).join('')}</div><p class="mute sm" style="margin-top:12px">Tap a size to change it when they grow.</p>`,
+      Moments: () => title('Quotes and milestones', 'say', 'Add one') + (of('says', k.id).sort((x, y) => y.d.localeCompare(x.d)).map(s => `<button class="say" data-key="${s.id}" data-a="say" data-id="${s.id}">${s.k === 'q' ? `<q>${esc(s.t)}</q>` : `<h2>${esc(s.t)}</h2>`}<span>${s.k === 'q' ? 'Said' : 'Milestone,'} ${fmt(dt(s.d), {month: 'long', day: 'numeric', year: 'numeric'})}</span></button>`).join('') || '<p class="empty">Nothing saved yet. Write down the next funny thing they say.</p>'),
+      Chores: () => `<div class="bank"><div><strong>${money(k.bal)}</strong><span class="sm" style="color:var(--lit)">Allowance earned</span></div><button class="btn wht" data-a="pay" data-k="${k.id}" ${k.bal > 0 ? '' : 'disabled'}>Pay out</button></div>` + title('Today’s chores', 'chore', 'Add a chore') + `<ul>${chores(k.id).map(c => `<li data-key="${c.id}"><div class="row"><button class="hit" data-a="did" data-id="${c.id}" role="checkbox" aria-checked="${did(c)}">${pn(did(c))}<span class="g"><b>${esc(c.n)}</b><span>${c.p ? `${did(c) ? 'Done. Earned' : 'Earns'} ${money(c.p)}` : did(c) ? 'Done' : 'Just helping out'}</span></span></button>${more('chore', c.id, c.n)}</div></li>`).join('') || '<li class="empty">No chores yet. They start fresh every morning.</li>'}</ul>`};
+    return `<header class="top"><div class="in"><div style="display:flex;gap:6px;flex-wrap:wrap">${all.map(x => `<button class="chip" data-go="kid-${x.id}" aria-pressed="${x === k}" style="background:${x === k ? '#fff' : '#0b299f'};color:${x === k ? '#0a2399' : '#fff'}">${esc(x.n)}</button>`).join('')}<button class="chip" style="background:#0b299f;color:#fff" data-a="kid" aria-label="Add a kid">Add</button></div><h1>${b.n ? pl(b.n, 'day') : 'Today!'}</h1><p>${b.n ? `until ${esc(k.n)} turns ${b.age}, on ${short(b.d)}` : `${esc(k.n)} turns ${b.age}`}</p><button class="back" data-a="kid" data-k="${k.id}">Change name or birthday</button></div>${cake(Math.max(1, b.age))}</header>
+    <div class="in"><div class="seg">${Object.keys(T).map(t => `<button data-a="seg" data-t="${t}" aria-pressed="${t === seg}">${t}</button>`).join('')}</div><div id="seg-${seg}">${blocked('kids', 'gifts', 'says', 'chores') || T[seg]()}</div></div>`;
+  },
+  house() {
+    const n = jobs().filter(u => dueIn(u) < 0).length, ps = list('packs').sort((a, b) => a.at - b.at);
+    return `<div class="in"><div class="plain"><h1>House</h1></div><div class="door" style="margin-top:22px"><button data-go="upkeep" style="background:var(--b1)"><b>Upkeep</b><span>${n ? n + ' overdue' : jobs().length ? 'All caught up' : 'Filters, oil, detectors'}</span>${art('tool')}</button><button data-go="reference" style="background:var(--b3)"><b>Reference</b><span>Doctors, sitter, Wi-Fi</span>${art('book')}</button></div>
+    <section class="sec"><div class="sh"><h2>Packing lists</h2><button class="txt" data-a="newPack">New list</button></div>${blocked('packs', 'packing') || (ps.length ? `<div class="door">${ps.map((p, i) => { const it = packItems(p.id); return `<button data-key="${p.id}" data-go="pack-${p.id}" style="background:var(--b${[4, 2, 3, 5][i % 4]})"><b>${esc(p.n)}</b><span>${it.filter(x => x.done).length} of ${it.length}</span>${art(p.k)}</button>`; }).join('')}</div>` : '<p class="mute">Lists you can reuse, for Disneyland, a baseball game, or anything else.</p><button class="btn alt" style="margin-top:14px" data-a="packStarters">Add four starter lists</button>')}</section></div>`;
+  },
+  upkeep() {
+    const l = jobs();
+    return head('var(--b1)', ['house', 'House'], 'Upkeep', 'Tap a job when it’s done and the next one is set for you', art('tool')) + `<div class="in"><div class="sh" style="margin-top:20px"><h2>What’s next</h2><button class="txt" data-a="job">Add a job</button></div>${blocked('upkeep') || (l.length ? `<ul>${l.map(u => { const n = dueIn(u); return `<li data-key="${u.id}"><div class="row"><button class="hit" data-a="jobDone" data-id="${u.id}" aria-label="Mark done: ${esc(u.n)}">${pn(n >= 0)}<span class="g"><b>${esc(u.n)}</b><span${n < 0 ? ' style="color:var(--sky)"' : ''}>${dueText(n)}${u.note ? '. ' + esc(u.note) : ''}</span></span></button><button class="more" data-a="job" data-id="${u.id}" aria-label="Edit ${esc(u.n)}">${I.dots}</button></div></li>`; }).join('')}</ul>` : '<p class="mute">Start with five jobs most houses need. Then open each one and set when it was last done.</p><button class="btn alt" style="margin-top:14px" data-a="jobStarters">Add five common jobs</button>')}</div>`;
+  },
+  reference() {
+    const docs = list('ref'), row = (l, v, a) => `<li><${a ? 'button' : 'div'} class="row" ${a}><span class="g"><span>${esc(l)}</span>${v ? `<b style="white-space:pre-line">${esc(v)}</b>` : '<b style="color:var(--sky)">Fill in</b>'}</span></${a ? 'button' : 'div'}></li>`;
+    return head('var(--b3)', ['house', 'House'], 'Reference', 'Everything you’d otherwise text each other about', art('book')) + `<div class="in">${blocked('ref') || refSections.map(([s, n]) => `<section class="sec"><div class="sh"><h2>${n}</h2><button class="txt" data-a="ref" data-s="${s}">Add</button></div><ul>${s === 'e' ? row('Emergency', '911', '') + row('Poison Control, 24 hours', '1-800-222-1222', '') : ''}${refRows(s, docs).map(f => row(f.l, f.v, `data-a="ref" data-s="${s}" data-id="${esc(f.id)}"`)).join('')}</ul>${s === 'b' ? '<button class="btn alt" data-a="sitter">Copy the sheet for a sitter</button>' : ''}</section>`).join('') + '<p class="mute sm" style="margin-top:26px">Keep Social Security numbers and bank passwords in a password manager, not here.</p>'}</div>`;
+  },
+  pack(i) {
+    const p = get('packs', i); if (!p) return V.house();
+    const it = packItems(i), n = it.filter(x => x.done).length, N = it.length;
+    return head('var(--b2)', ['house', 'House'], p.n, N && n === N ? 'All packed. Have fun!' : `${n} of ${N} packed`, art(p.k)).replace('</p></div>', `</p><div class="meter"><i style="width:${N ? n / N * 100 : 0}%"></i></div></div>`) + `<div class="in"><form class="add" data-f="packItem" data-id="${i}"><input id="add" name="n" autocomplete="off" enterkeyhint="done" placeholder="Add something to bring" aria-label="Add something to bring"><button aria-label="Add">${I.plus}</button></form><ul style="margin-top:8px">${it.map(x => `<li data-key="${x.id}"><div class="row ${x.done ? 'done' : ''}"><button class="hit" data-a="packed" data-id="${x.id}" role="checkbox" aria-checked="${!!x.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(x.n)}</b></span></button><button class="more" data-a="packEdit" data-id="${x.id}" aria-label="Edit ${esc(x.n)}">${I.dots}</button></div></li>`).join('')}</ul><div class="two" style="margin-top:18px"><button class="btn alt" data-a="unpack" data-p="${i}" ${n ? '' : 'disabled'}>Reset for next time</button><button class="btn alt" data-a="editPack" data-p="${i}">Rename or delete</button></div></div>`;
   }
 };
+const blocked = (...c) => c.some(x => db.status.blocked.has(x)) ? '<p class="err" style="margin-top:18px">This part needs the newest database rules. It will open by itself once they’re published in Firebase.</p>' : '';
+function coming() {
+  const l = kids().map(k => ({k, b: nextBirthday(k.bday)})).sort((x, y) => x.b.n - y.b.n);
+  return l.length ? `<section class="sec"><h2>Coming up</h2><ul>${l.map(({k, b}) => { const g = of('gifts', k.id); return `<li><button class="row" data-go="kid-${k.id}" data-seg="Gifts"><span class="g"><b>${esc(k.n)} turns ${b.age}</b><span>${short(b.d)}. ${g.length ? `${pl(g.length, 'gift idea')}, ${g.filter(x => x.b).length} bought` : 'No gift ideas yet'}</span></span><span class="num">${b.n ? pl(b.n, 'day') : 'Today'}</span></button></li>`; }).join('')}</ul></section>` : '';
+}
 const inCart = s => items().filter(i => i.done && (i.s === s || (i.s === 'any' && s !== 'hd')));
 const skipOf = m => skip[m.id] ??= m.g.map((g, j) => g.s === 'pantry' ? j : -1).filter(j => j >= 0);
 const head = (c, back, title, sub, a) => `<header class="top" style="--c:${c}"><div class="in"><button class="back" data-go="${back[0]}">${I.back}${back[1]}</button><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${a}</header>`;
-const item = i => { const by = i.done && who(i.by), sub = [i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-k="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button><button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button></div></li>`; };
-function mealRows() { const q = query.trim().toLowerCase(); return meals().filter(m => (tag === 'All' || m.t.split(',').includes(tag)) && (!q || m.n.toLowerCase().includes(q) || m.g.some(g => g.n.toLowerCase().includes(q)))).map(m => `<li data-k="${m.id}"><button class="row" data-go="meal-${m.id}">${plate(m.k)}<span class="g"><b>${esc(m.n)}</b><span>${esc(m.g.filter(g => g.s !== 'pantry').slice(0, 4).map(g => g.n).join(', '))}</span></span></button></li>`).join('') || '<li class="empty">No meals match. Try another ingredient, or add a new meal.</li>'; }
+const item = i => { const by = i.done && who(i.by), sub = [i.q, by && 'Got by ' + by].filter(Boolean).join('. '); return `<li data-key="${i.id}"><div class="row ${i.done ? 'done' : ''}"><button class="hit" data-a="tick" data-id="${i.id}" role="checkbox" aria-checked="${!!i.done}"><span class="ck">${I.check}</span><span class="g"><b>${esc(i.n)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span></button><button class="more" data-a="editItem" data-id="${i.id}" aria-label="Edit ${esc(i.n)}">${I.dots}</button></div></li>`; };
+function mealRows() { const q = query.trim().toLowerCase(); return meals().filter(m => (tag === 'All' || m.t.split(',').includes(tag)) && (!q || m.n.toLowerCase().includes(q) || m.g.some(g => g.n.toLowerCase().includes(q)))).map(m => `<li data-key="${m.id}"><button class="row" data-go="meal-${m.id}">${plate(m.k)}<span class="g"><b>${esc(m.n)}</b><span>${esc(m.g.filter(g => g.s !== 'pantry').slice(0, 4).map(g => g.n).join(', '))}</span></span></button></li>`).join('') || '<li class="empty">No meals match. Try another ingredient, or add a new meal.</li>'; }
 
 /* ---------- before you are in ---------- */
 const field = (n, l, o = '') => `<label>${l}<input id="g-${n}" name="${n}" required ${o}></label>`;
@@ -99,10 +139,10 @@ async function submitGate(f, v) {
 // Change only what differs, so an update from the other phone never
 // closes the keyboard or wipes what you are typing.
 function morph(a, b) {
-  const kids = [...b.childNodes], keyed = new Map([...a.children].filter(x => x.dataset.k).map(x => [x.dataset.k, x]));
+  const kids = [...b.childNodes], keyed = new Map([...a.children].filter(x => x.dataset.key).map(x => [x.dataset.key, x]));
   kids.forEach((n, i) => {
-    let o = a.childNodes[i]; const k = n.dataset?.k;
-    if (k && keyed.has(k)) { const w = keyed.get(k); if (w !== o) a.insertBefore(w, o || null); o = w; } else if (o?.dataset?.k && o.dataset.k !== k) { a.insertBefore(n, o); return; }
+    let o = a.childNodes[i]; const k = n.dataset?.key;
+    if (k && keyed.has(k)) { const w = keyed.get(k); if (w !== o) a.insertBefore(w, o || null); o = w; } else if (o?.dataset?.key && o.dataset.key !== k) { a.insertBefore(n, o); return; }
     if (!o) a.appendChild(n);
     else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) a.replaceChild(n, o);
     else if (n.nodeType === 1) {
@@ -114,10 +154,10 @@ function morph(a, b) {
   while (a.childNodes.length > kids.length) a.lastChild.remove();
 }
 const route = () => { const h = location.hash.slice(1) || 'home', j = h.indexOf('-'), v = j < 0 ? h : h.slice(0, j); return Object.hasOwn(V, v) ? [v, j < 0 ? '' : h.slice(j + 1)] : ['home', '']; };
-const tabs = [['home', 'Home', '<path d="M3 12 13 3l10 9v11H3z"/><path d="M10 23v-7h6v7"/>'], ['lists', 'Lists', '<path d="M5 3h16v20H5z"/><path d="M9 9h8M9 14h8"/>'], ['meals', 'Meals', '<path d="M3 12h20c0 6-4 10-10 10S3 18 3 12z"/><path d="M9 7c0-2 2-2 2-4m4 4c0-2 2-2 2-4"/>']];
+const tabs = [['home', 'Home', '<path d="M3 12 13 3l10 9v11H3z"/><path d="M10 23v-7h6v7"/>'], ['lists', 'Lists', '<path d="M5 3h16v20H5z"/><path d="M9 9h8M9 14h8"/>'], ['meals', 'Meals', '<path d="M3 12h20c0 6-4 10-10 10S3 18 3 12z"/><path d="M9 7c0-2 2-2 2-4m4 4c0-2 2-2 2-4"/>'], ['kids','Kids','<ellipse cx="13" cy="10" rx="7" ry="8"/><path d="M13 18c-3 3 3 3 0 6"/>'], ['house','House','<circle cx="8" cy="8" r="5"/><path d="m12 12 10 10m-4-4 3-3"/>']];
 function render() {
-  const inside = db.status.user && db.status.family, [v, a] = route(), key = inside ? v + a : 'gate' + gate + !!db.status.user, cur = {list: 'lists', meal: 'meals'}[v] || v;
-  const ready = inside && ['items', 'meals', 'plan'].every(c => db.status.loaded.has(c));
+  const inside = db.status.user && db.status.family, [v, a] = route(), key = inside ? v + a : 'gate' + gate + !!db.status.user, cur = {list: 'lists', meal: 'meals', kid: 'kids', upkeep: 'house', reference: 'house', pack: 'house'}[v] || v;
+  const ready = inside && db.COLS.every(c => db.status.loaded.has(c) || db.status.blocked.has(c));
   const t = document.createElement('template'); t.innerHTML = inside ? ready ? V[v](a) : '' : gateView();
   if (key !== last) $('app').replaceChildren(t.content); else morph($('app'), t.content);
   document.body.classList.toggle('nonav', !inside); $('off').hidden = navigator.onLine || !inside;
@@ -143,7 +183,10 @@ function shop(g) { const {add, had} = toShop(items(), g); act(addOps(add), add.l
 
 const F = (k, l, o = {}) => ({k, l, ...o}); let onSave = null, onDel = null;
 const top = t => `<div class="sh" style="margin:0"><h2 id="dt">${esc(t)}</h2><button type="button" class="txt" data-a="close">Close</button></div>`;
-function sheet(title, fields, vals, ok, save, del) { onSave = save; onDel = del; $('dlg').innerHTML = `<form data-f="sheet">${top(title)}${fields.map(f => { const v = esc(vals[f.k] ?? ''), at = `id="f-${f.k}" name="${f.k}" ${f.r ? 'required' : ''} placeholder="${esc(f.ph || '')}"`; return `<label>${esc(f.l)}${f.o ? `<select ${at}>${f.o.map(([x, n]) => `<option value="${x}" ${x === vals[f.k] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : f.area ? `<textarea ${at}>${v}</textarea>` : `<input ${at} value="${v}" autocomplete="off">`}</label>`; }).join('')}<button class="btn">${ok}</button>${del ? '<button type="button" class="btn alt" data-a="del">Delete</button>' : ''}</form>`; if (!$('dlg').open) $('dlg').showModal(); }
+function sheet(title, fields, vals, ok, save, del) { onSave = save; onDel = del; $('dlg').innerHTML = `<form data-f="sheet">${top(title)}${fields.map(f => { const v = esc(vals[f.k] ?? ''), at = `id="f-${f.k}" name="${f.k}" ${f.r ? 'required' : ''} placeholder="${esc(f.ph || '')}"`; return `<label>${esc(f.l)}${f.o ? `<select ${at}>${f.o.map(([x, n]) => `<option value="${x}" ${x === vals[f.k] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : f.area ? `<textarea ${at}>${v}</textarea>` : `<input ${at} value="${v}" type="${f.t || 'text'}" ${f.t === 'number' ? 'min="0" step="any" inputmode="decimal"' : ''} ${f.max ? `max="${f.max}"` : ''} autocomplete="off">`}</label>`; }).join('')}<button class="btn">${ok}</button>${del ? '<button type="button" class="btn alt" data-a="del">Delete</button>' : ''}</form>`; if (!$('dlg').open) $('dlg').showModal(); }
+const put = (c, e, v, extra) => act([e.id ? {c, id: e.id, up: v} : {c, id: newId(), set: {at: Date.now(), ...extra, ...v}}], 'Saved'), cut = (c, id, n) => act([{c, id, del: true}], ('Deleted ' + n).trim());
+const PICS = [['bag', 'Suitcase'], ['sparks', 'Fireworks'], ['ball', 'Baseball'], ['wave', 'Beach']];
+const packOps = (n, k, l, j = 0) => { const id = newId(); return [id, [{c: 'packs', id, set: {n, k, at: Date.now() + j}}, ...l.map(x => x.trim()).filter(Boolean).map((x, i) => ({c: 'packing', id: newId(), set: {pack: id, n: x, done: false, at: Date.now() + i}}))]]; };
 function panel(title, html) { $('dlg').innerHTML = `<form>${top(title)}${html}</form>`; if (!$('dlg').open) $('dlg').showModal(); }
 function mealForm(m) {
   const kinds = [['', 'Just a dinner'], ...['Quick', 'Kid favorite', 'Grill', 'Slow cooker'].map(x => [x, x])]; if (m?.t.includes(',')) kinds.push([m.t, m.t.replaceAll(',', ', ')]);
@@ -170,7 +213,36 @@ const X = {
   setDay(e) { $('dlg').close(); act([e.m ? {c: 'plan', id: e.d, set: {m: e.m}} : {c: 'plan', id: e.d, del: true}], e.m ? `${dinner(e.m)} on ${fmt(dt(e.d), {weekday: 'long'})}` : 'Left open'); },
   planMeal(e) { panel('Which night?', '<ul>' + [...Array(7)].map((_, i) => { const d = iso(day(i)), v = dinner(plan(d)); return `<li><button type="button" class="row" data-a="setDay" data-d="${d}" data-m="${e.id}"><span class="g"><b>${i ? fmt(dt(d), {weekday: 'long'}) : 'Tonight'}</b><span>${esc(v ? 'Replaces ' + v : 'Open')}</span></span></button></li>`; }).join('') + '</ul>'); },
   newMeal() { mealForm(); }, editMeal(e) { mealForm(meal(e.id)); },
-  family() { const f = db.status.family; panel(f.name, `<ul>${f.members.map(m => `<li><div class="row"><span class="g"><b>${esc(f.names[m] || 'Someone')}</b>${m === db.uid() ? `<span>You, signed in as ${esc(db.status.user.email)}</span>` : ''}</span></div></li>`).join('')}</ul><p class="mute sm">${db.status.pending ? 'Some changes are waiting to sync.' : 'Everything is synced.'}</p><button type="button" class="btn" data-a="invite">Invite someone</button><button type="button" class="btn alt" data-a="names">Change names</button><button type="button" class="txt" data-a="out">Sign out</button>`); },
+  seg(e) { seg = e.t; render(); },
+  kid(e) { const k = get('kids', e.k); sheet(k ? 'Edit kid' : 'Add a kid', [F('n', 'Name', {r: 1}), F('bday', 'Date of birth', {r: 1, t: 'date', max: today()})], k || {}, 'Save', v => { const id = e.k || newId(); act([k ? {c: 'kids', id, up: v} : {c: 'kids', id, set: {...v, bal: 0, sizes: {}, last: ''}}], 'Saved ' + v.n); go('kid-' + id); },
+    k && (() => { act([{c: 'kids', id: e.k, del: true}, ...['gifts', 'says', 'chores'].flatMap(c => of(c, e.k).map(x => ({c, id: x.id, del: true})))], 'Deleted ' + k.n); go('kids'); })); },
+  gift(e) { const g = get('gifts', e.id); sheet(g ? 'Edit gift idea' : 'Gift idea for ' + get('kids', e.k).n, [F('n', 'What is it?', {r: 1}), F('c', 'About how much, in dollars', {t: 'number'}), F('w', 'Who’s giving it', {ph: 'Us, grandparents'}), F('u', 'Link', {ph: 'Paste a link'})], g || {}, 'Save', v => put('gifts', e, v, {kid: e.k, b: false}), g && (() => cut('gifts', e.id, g.n))); },
+  bought(e) { act([{c: 'gifts', id: e.id, up: {b: !get('gifts', e.id).b}}]); },
+  lastYear(e) { sheet('Last year’s gifts', [F('last', 'What they got', {area: 1})], get('kids', e.k), 'Save', v => act([{c: 'kids', id: e.k, up: v}], 'Saved')); },
+  size(e) { const z = get('kids', e.k).sizes || {}; sheet(e.z + ' size', [F('v', 'Size')], {v: z[e.z]}, 'Save', v => act([{c: 'kids', id: e.k, up: {['sizes.' + e.z]: v.v}}], 'Saved')); },
+  say(e) { const s = get('says', e.id), k = e.k; sheet(s ? 'Edit moment' : 'Save a moment', [F('k', 'Kind', {o: [['q', 'Something they said'], ['m', 'A milestone']]}), F('t', 'What happened?', {r: 1, area: 1}), F('d', 'When', {t: 'date', r: 1, max: today()})], s || {k: 'q', d: today()}, 'Save', v => put('says', e, v, {kid: k}), s && (() => cut('says', e.id, ''))); },
+  did(e) { const c = get('chores', e.id), on = did(c); act([{c: 'chores', id: e.id, up: {on: on ? '' : today()}}, ...(c.p && get('kids', c.kid) ? [{c: 'kids', id: c.kid, inc: {bal: on ? -c.p : c.p}}] : [])]); },
+  chore(e) { const c = get('chores', e.id); sheet(c ? 'Edit chore' : 'New chore for ' + get('kids', e.k).n, [F('n', 'Chore', {r: 1}), F('p', 'Earns, in dollars', {t: 'number'})], c || {p: .5}, 'Save', v => put('chores', e, {...v, p: Math.round((+v.p || 0) * 100) / 100}, {kid: e.k, on: ''}), c && (() => cut('chores', e.id, c.n))); },
+  pay(e) { const k = get('kids', e.k); act([{c: 'kids', id: e.k, inc: {bal: -k.bal}}], `Paid ${k.n} ${money(k.bal)}`); },
+  jobDone(e) { const u = get('upkeep', e.id); act([{c: 'upkeep', id: e.id, up: {last: today()}}], 'Done. Next one ' + short(plus(today(), u.e))); },
+  job(e) { const u = get('upkeep', e.id); sheet(u ? 'Edit job' : 'New job', [F('n', 'Job', {r: 1, ph: 'Clean the gutters'}), F('e', 'How often', {o: [['30', 'Every month'], ['90', 'Every 3 months'], ['180', 'Every 6 months'], ['365', 'Every year']]}), F('last', 'Last done', {t: 'date', r: 1, max: today()}), F('note', 'Size, part or note')], u ? {...u, e: String(u.e)} : {e: '180', last: today()}, 'Save', v => put('upkeep', e, {...v, e: +v.e}, {}), u && (() => cut('upkeep', e.id, u.n))); },
+  jobStarters() { act(starterJobs.map(([n, e]) => ({c: 'upkeep', id: newId(), set: {n, e, last: today(), note: ''}})), 'Added five jobs'); },
+  ref(e) { const [, name] = refSections.find(r => r[0] === e.s), f = e.id && refRows(e.s, list('ref')).find(x => x.id === e.id), base = f && refSections.some(r => r[2].some(l => refId(r[0], l) === f.id));
+    sheet(f ? f.l : 'Add to ' + name, [F('l', 'Label', {r: 1}), F('v', 'Details', {area: 1})], f || {}, 'Save', v => act([{c: 'ref', id: f ? f.id : newId(), set: {...v, sec: e.s, at: f?.at || Date.now()}}], 'Saved'), f && (() => act([base ? {c: 'ref', id: f.id, set: {l: f.l, v: '', sec: e.s, hide: true}} : {c: 'ref', id: f.id, del: true}], 'Deleted ' + f.l))); },
+  sitter() { const docs = list('ref'), t = ['e', 'b'].map(s => refSections.find(r => r[0] === s)[1] + '\n' + [...(s === 'e' ? ['Emergency: 911', 'Poison Control: 1-800-222-1222'] : []), ...refRows(s, docs).map(f => f.l + ': ' + (f.v || '______'))].join('\n')).join('\n\n'); navigator.clipboard.writeText(t).then(() => toast('Copied. Paste it into a text.'), () => toast('Your phone blocked copying')); },
+  packed(e) { act([{c: 'packing', id: e.id, up: {done: !get('packing', e.id).done}}]); },
+  packEdit(e) { const i = get('packing', e.id); sheet('Edit item', [F('n', 'Item', {r: 1})], i, 'Save', v => act([{c: 'packing', id: e.id, up: v}], 'Saved'), () => cut('packing', e.id, i.n)); },
+  unpack(e) { act(packItems(e.p).filter(i => i.done).map(i => ({c: 'packing', id: i.id, up: {done: false}})), 'Ready for next time'); },
+  newPack() { sheet('New packing list', [F('n', 'What’s it for?', {r: 1, ph: 'Swim lessons'}), F('k', 'Picture', {o: PICS}), F('i', 'What to bring, one per line', {area: 1})], {k: 'bag'}, 'Make the list', v => { const [id, ops] = packOps(v.n, v.k, v.i.split('\n')); act(ops, 'Made ' + v.n); go('pack-' + id); }); },
+  packStarters() { act(starterPacks.flatMap((p, j) => packOps(p.n, p.k, p.items, j)[1]), 'Added four lists'); },
+  editPack(e) { const p = get('packs', e.p); sheet('Edit list', [F('n', 'Name', {r: 1}), F('k', 'Picture', {o: PICS})], p, 'Save', v => act([{c: 'packs', id: e.p, up: v}], 'Saved'), () => { act([{c: 'packs', id: e.p, del: true}, ...packItems(e.p).map(i => ({c: 'packing', id: i.id, del: true}))], 'Deleted ' + p.n); go('house'); }); },
+  async backup() {
+    const name = `our-house-${today()}.json`, f = new File([JSON.stringify({app: 'our-house', saved: new Date().toISOString(), family: db.status.family.name, data: Object.fromEntries(db.COLS.map(c => [c, Object.fromEntries(db.raw[c])]))}, null, 1)], name, {type: 'application/json'});
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [f]})) { try { await navigator.share({files: [f]}); } catch {} return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); $('dlg').close(); toast('Backup saved to your downloads');
+  },
+  restore() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { $('dlg').close(); try { const ops = fromBackup(await i.files[0].text(), db.COLS); act(ops, `Restored ${pl(ops.length, 'thing')}`); } catch { toast('That file isn’t one of our backups'); } }; i.click(); },
+  family() { const f = db.status.family; panel(f.name, `<ul>${f.members.map(m => `<li><div class="row"><span class="g"><b>${esc(f.names[m] || 'Someone')}</b>${m === db.uid() ? `<span>You, signed in as ${esc(db.status.user.email)}</span>` : ''}</span></div></li>`).join('')}</ul><p class="mute sm">${db.status.pending ? 'Some changes are waiting to sync.' : 'Everything is synced.'}</p><button type="button" class="btn" data-a="invite">Invite someone</button><button type="button" class="btn alt" data-a="names">Change names</button><div class="two"><button type="button" class="btn alt" data-a="backup">Save a backup</button><button type="button" class="btn alt" data-a="restore">Restore</button></div><button type="button" class="txt" data-a="out">Sign out</button>`); },
   names() { const f = db.status.family; sheet('Change names', [F('name', 'Family', {r: 1}), F('my', 'Your first name', {r: 1})], {name: f.name, my: f.names[db.uid()]}, 'Save', v => { db.rename(v.name, v.my).catch(failed); }); },
   async invite() {
     try { const c = await Promise.race([db.invite(), new Promise((_, no) => setTimeout(no, 9000, {code: 'unavailable'}))]);
@@ -181,10 +253,11 @@ const X = {
   update() { hush(); waiting?.postMessage('update'); }
 };
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-a],[data-go]'); if (!t) { if (ev.target === $('dlg')) $('dlg').close(); return; }
-  if (t.dataset.go !== undefined) { if (!t.dataset.go) return; if ($('dlg').open) $('dlg').close(); go(t.dataset.go); } else X[t.dataset.a]?.(t.dataset); });
+  if (t.dataset.go !== undefined) { if (!t.dataset.go) return; if (t.dataset.seg) seg = t.dataset.seg; if ($('dlg').open) $('dlg').close(); go(t.dataset.go); } else X[t.dataset.a]?.(t.dataset); });
 document.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target, k = f.dataset.f, v = Object.fromEntries([...new FormData(f)].map(([n, x]) => [n, n === 'pw' ? x : x.trim()]));
   if (k === 'sheet') { for (const e of f.elements) if (e.required && !e.value.trim()) { e.value = ''; e.reportValidity(); return; } $('dlg').close(); onSave(v); return; }
   if (k === 'item') { if (!v.n) return; const l = [{s: f.dataset.id, n: v.n, q: '', p: '', done: false}]; f.elements.n.value = ''; act(addOps(l), ''); learn(l); return; }
+  if (k === 'packItem') { if (!v.n) return; f.elements.n.value = ''; act([{c: 'packing', id: newId(), set: {pack: f.dataset.id, n: v.n, done: false, at: Date.now()}}]); return; }
   if (GATE[k]) submitGate(k, v); });
 document.addEventListener('input', e => { if (e.target.id === 'q') { query = e.target.value; render(); } });
 

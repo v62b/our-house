@@ -57,6 +57,7 @@ for (const [n, tk] of [['stranger', tc.idToken], ['signed out', null]]) {
   ok(n + ' cannot read lists', await call(`/families/${fid}/items`, tk) === 403);
   ok(n + ' cannot read the family', await call(`/families/${fid}`, tk) === 403 && await call('/families', tk) === 403);
   ok(n + ' cannot write', await call(`/families/${fid}/items?documentId=zz`, tk, 'POST', {fields: {n: str('x')}}) === 403);
+  ok(n + ' cannot read kids or gifts', await call(`/families/${fid}/kids`, tk) === 403 && await call(`/families/${fid}/gifts`, tk) === 403 && await call(`/families/${fid}/ref`, tk) === 403);
   ok(n + ' cannot browse codes', await call('/invites', tk) === 403);
   ok(n + ' cannot make a code', await call('/invites?documentId=ZZZZZZZZZZZZ', tk, 'POST', {fields: {fid: str(fid), expires: {timestampValue: new Date(Date.now() + 36e5).toISOString()}}}) === 403);
 }

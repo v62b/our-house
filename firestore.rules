@@ -30,9 +30,12 @@ service cloud.firestore {
         || joining());
 
       match /{col}/{id} {
-        allow read, write: if col in ['items', 'meals', 'plan', 'usuals'] && inFamily(fid);
+        allow read, write: if col in ['items', 'meals', 'plan', 'usuals', 'kids', 'gifts', 'says', 'chores', 'upkeep', 'packs', 'packing', 'ref'] && inFamily(fid);
       }
     }
+
+    // Lets the app's maker check which version of these rules is live.
+    match /rules/{v} { allow get: if v == 'v2'; }
 
     match /invites/{code} {
       allow get: if signedIn();

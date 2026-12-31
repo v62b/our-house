@@ -6,8 +6,9 @@ import config from './config.js';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const ready = !!config || local;
 let auth, db, fid = null, stops = [], creating = false, latest;
-export const raw = {items: new Map(), meals: new Map(), plan: new Map(), usuals: new Map()};
-export const status = {user: undefined, family: undefined, loaded: new Set(), pending: false};
+export const COLS = ['items', 'meals', 'plan', 'usuals', 'kids', 'gifts', 'says', 'chores', 'upkeep', 'packs', 'packing', 'ref'];
+export const raw = Object.fromEntries(COLS.map(c => [c, new Map()]));
+export const status = {user: undefined, family: undefined, loaded: new Set(), blocked: new Set(), pending: false};
 
 export function start(onChange) {
   const app = F.initializeApp(config || {apiKey: 'demo', projectId: 'demo-house'});
@@ -29,29 +30,33 @@ export function start(onChange) {
     }, e => { console.error('family', e.code); setTimeout(onChange, 0); });
   });
 }
-function drop() { stops.forEach(f => f()); stops = []; fid = null; status.loaded.clear(); for (const m of Object.values(raw)) m.clear(); }
+function drop() { stops.forEach(f => f()); stops = []; fid = null; status.loaded.clear(); status.blocked.clear(); for (const m of Object.values(raw)) m.clear(); }
 function listen(onChange) {
   const wait = {};
-  for (const c of Object.keys(raw)) stops.push(F.onSnapshot(F.collection(db, 'families', fid, c), {includeMetadataChanges: true}, snap => {
+  const mine = fid, sub = c => stops.push(F.onSnapshot(F.collection(db, 'families', fid, c), {includeMetadataChanges: true}, snap => {
     for (const ch of snap.docChanges()) ch.type === 'removed' ? raw[c].delete(ch.doc.id) : raw[c].set(ch.doc.id, ch.doc.data());
     wait[c] = snap.metadata.hasPendingWrites; status.pending = Object.values(wait).some(Boolean);
-    status.loaded.add(c); onChange();
-  }, e => { console.error(c, e.code); if (fid) setTimeout(() => { if (fid) { drop(); location.reload(); } }, 15000); }));
+    status.loaded.add(c); status.blocked.delete(c); onChange();
+  }, e => { console.error(c, e.code); status.blocked.add(c); onChange(); setTimeout(() => { if (fid === mine) sub(c); }, 20000); }));
+  COLS.forEach(sub);
 }
 
-/* ops: {c, id, set} makes or replaces, {c, id, up} changes fields, {c, id, del: true} removes */
+/* ops: {c, id, set} makes or replaces, {c, id, up} changes fields, {c, id, inc} adds to
+   numbers so two phones never overwrite each other, {c, id, del: true} removes */
 export function write(ops, onError) {
-  const back = ops.map(({c, id, set, up}) => {
+  const back = ops.map(({c, id, set, up, inc}) => {
     const was = raw[c].get(id);
+    if (inc) return {c, id, inc: Object.fromEntries(Object.entries(inc).map(([k, v]) => [k, -v]))};
     if (!was) return {c, id, del: true};
-    if (up && !set) return {c, id, up: Object.fromEntries(Object.keys(up).map(k => [k, was[k]]))};
+    if (up && !set) return {c, id, up: Object.fromEntries(Object.keys(up).map(k => [k, k.split('.').reduce((o, x) => o?.[x], was)]))};
     return {c, id, set: {...was}};
   });
   for (let i = 0; i < ops.length; i += 400) {
     const b = F.writeBatch(db);
-    for (const {c, id, set, up} of ops.slice(i, i + 400)) {
+    for (const {c, id, set, up, inc} of ops.slice(i, i + 400)) {
       const ref = F.doc(db, 'families', fid, c, id);
       if (set) b.set(ref, set);
+      else if (inc) b.update(ref, Object.fromEntries(Object.entries(inc).map(([k, v]) => [k, F.increment(v)])));
       else if (up) b.update(ref, Object.fromEntries(Object.entries(up).map(([k, v]) => [k, v === undefined ? F.deleteField() : v])));
       else b.delete(ref);
     }

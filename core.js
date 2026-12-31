@@ -93,6 +93,8 @@ export function nextBirthday(bday, from = new Date()) {
 }
 export const dueIn = (u, from) => diff(plus(u.last, u.e), from);
 export const dueText = n => n < 0 ? pl(-n, 'day') + ' overdue' : n === 0 ? 'Due today' : n < 45 ? 'Due in ' + pl(n, 'day') : 'Due in about ' + pl(Math.round(n / 30), 'month');
+export const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+export const parentSizes = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Socks', 'Ring'];
 export const sizeNames = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Swimsuit', 'Socks'];
 export const starterJobs = [['Change the furnace filter', 90], ['Test smoke detectors', 180], ['Oil change', 180], ['Clean the dryer vent', 365], ['Flush the water heater', 365]];
 export const starterPacks = [

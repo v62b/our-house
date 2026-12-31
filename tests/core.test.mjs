@@ -1,0 +1,7 @@
+import test from 'node:test';import a from 'node:assert/strict';import * as c from '../core.js';
+test('ingredient lines',()=>{a.deepEqual(c.fromLines("Noodles, 1 bag, Vons\nCarrots, 4, trader joes\n\nSalt, pantry\nMilk\nBeans, black, 2 cans"),[{n:'Noodles',q:'1 bag',s:'vons'},{n:'Carrots',q:'4',s:'tj'},{n:'Salt',q:'',s:'pantry'},{n:'Milk',q:'',s:'any'},{n:'Beans',q:'black, 2 cans',s:'any'}]);
+ for(const m of c.starterMeals)a.deepEqual(c.fromLines(c.toLines(m.g)),m.g)});
+test('shopping skips what is listed',()=>{const r=c.toShop([{n:'eggs',s:'costco',done:false},{n:'Milk',s:'any',done:false},{n:'Bread',s:'vons',done:true}],[{n:'Eggs',s:'costco'},{n:'Milk',s:'vons'},{n:'Bread',s:'vons'},{n:'Bread',s:'vons'},{n:'Eggs',s:'tj'}]);a.equal(r.had,3);a.deepEqual(r.add.map(x=>x.n+x.s),['Breadvons','Eggstj'])});
+test('dates stay local across clock changes and year end',()=>{a.equal(c.iso(c.day(1,new Date(2026,11,31,23,59))),'2027-01-01');a.equal(c.iso(c.day(1,new Date(2027,2,13,23,0))),'2027-03-14');a.equal(c.iso(c.day(0,new Date(2027,2,14,0,5))),'2027-03-14')});
+test('sky',()=>a.deepEqual([4,5,7,16,17,19,20].map(c.phase),['night','dawn','day','day','dusk','dusk','night']));
+test('usuals learn, hide and avoid repeats',()=>{const u=c.usuals('vons',{Bagels:3,Milk:null,Butter:1},['yogurt']);a.equal(u[0],'Bagels');a.ok(!u.includes('Milk')&&!u.includes('Yogurt'));a.equal(u.filter(x=>x==='Butter').length,1)});

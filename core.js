@@ -1,0 +1,52 @@
+// Plain logic with no screen or network, so it can be tested on its own.
+export const day = (n = 0, from = new Date()) => { const d = new Date(from); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const dt = s => new Date(s + 'T12:00:00');
+export const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+export const phase = h => h < 5 || h >= 20 ? 'night' : h < 7 ? 'dawn' : h < 17 ? 'day' : 'dusk';
+
+export const stores = [['costco', 'Costco', '--b1'], ['tj', "Trader Joe's", '--b2'], ['sprouts', 'Sprouts', '--b3'], ['vons', 'Vons', '--b4'], ['hd', 'Home Depot', '--b5'], ['any', 'Any store', '--b6']];
+export const sname = s => stores.find(x => x[0] === s)?.[1] || '';
+const squash = s => s.toLowerCase().replace(/[^a-z]/g, '');
+
+export const starterUsuals = {costco: ['Paper towels', 'Eggs', 'Rotisserie chicken', 'Bananas', 'Coffee beans', 'String cheese', 'Dish pods', 'Laundry detergent'], tj: ['Mandarin orange chicken', 'Sourdough', 'Hummus', 'Frozen fried rice', 'Dark chocolate', 'Flowers'], sprouts: ['Apples', 'Avocados', 'Bulk almonds', 'Baby carrots', 'Berries', 'Sparkling water'], vons: ['Milk', 'Sandwich bread', 'Butter', 'Yogurt', 'Cereal', 'Ice cream'], hd: ['Trash bags', 'AA batteries', 'LED bulbs', 'Furnace filter', 'Wood screws'], any: ['Milk', 'Tortillas', 'Ketchup', 'Bananas']};
+/* what you add most, then a few starters; null means "stop suggesting this" */
+export function usuals(store, counts = {}, taken = []) {
+  const no = new Set(taken.map(x => x.toLowerCase()));
+  const mine = Object.entries(counts).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
+  const seen = new Set();
+  return [...mine, ...starterUsuals[store].filter(n => counts[n] !== null)].filter(n => { const k = n.toLowerCase(); if (no.has(k) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 12);
+}
+
+/* one ingredient per line: name, amount, store */
+export const toLines = g => g.map(x => [x.n, x.q, x.s === 'pantry' ? 'Pantry' : sname(x.s)].filter(Boolean).join(', ')).join('\n');
+export const fromLines = t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const p = l.split(',').map(x => x.trim()), z = p.length > 1 ? squash(p[p.length - 1]) : '';
+  const s = z === 'pantry' ? 'pantry' : z && stores.find(x => squash(x[1]) === z || x[0] === z)?.[0];
+  if (s) p.pop();
+  return {n: p[0], q: p.slice(1).filter(Boolean).join(', '), s: s || 'any'};
+}).filter(g => g.n);
+
+/* which ingredients still need to go on a list, given what is already there */
+export function toShop(items, ingredients) {
+  const open = items.filter(i => !i.done), add = [];
+  let had = 0;
+  for (const g of ingredients) {
+    const s = g.s === 'pantry' ? 'any' : g.s, k = g.n.toLowerCase();
+    if ([...open, ...add].some(i => i.n.toLowerCase() === k && (i.s === s || i.s === 'any'))) { had++; continue; }
+    add.push({s, n: g.n, q: g.q || '', p: '', done: false});
+  }
+  return {add, had};
+}
+
+const g = a => fromLines(a.replaceAll(';', '\n'));
+export const starterMeals = [
+  ['Taco night', 'Quick,Kid favorite', 'taco', 'Ground beef,1.5 lb,costco;Corn tortillas,1 pack,tj;Shredded cheese,1 bag,costco;Avocados,3,sprouts;Limes,3,sprouts;Salsa,1 jar,tj;Cumin and chili powder,pantry'],
+  ['Sheet pan chicken', 'Quick', 'pan', 'Chicken thighs,2 lb,costco;Broccoli,2 heads,sprouts;Baby potatoes,1.5 lb,tj;Lemon,1,sprouts;Olive oil,pantry;Garlic,pantry'],
+  ['Spaghetti and meatballs', 'Kid favorite', 'pasta', 'Spaghetti,1 lb,tj;Frozen meatballs,1 bag,costco;Marinara,1 jar,tj;Parmesan,1 wedge,costco;Salad kit,1,vons'],
+  ['Homemade pizza', 'Kid favorite', 'pizza', 'Pizza dough,2,tj;Mozzarella,1 lb,costco;Pizza sauce,1 jar,tj;Pepperoni,1 pack,vons;Basil,1 bunch,sprouts'],
+  ['Backyard burgers', 'Grill,Kid favorite', 'burger', 'Burger patties,1 pack,costco;Brioche buns,8,tj;Cheddar slices,1 pack,vons;Tomatoes,2,sprouts;Lettuce,1 head,sprouts;Ketchup and mustard,pantry'],
+  ['Slow cooker chili', 'Slow cooker', 'bowl', 'Ground turkey,2 lb,costco;Kidney beans,2 cans,vons;Diced tomatoes,2 cans,vons;Bell peppers,2,sprouts;Onion,1,sprouts;Cornbread mix,1 box,tj;Chili powder,pantry'],
+  ['Grilled salmon and rice', 'Grill,Quick', 'fish', 'Salmon,1.5 lb,costco;Asparagus,1 bunch,sprouts;Jasmine rice,1 bag,tj;Lemon,1,sprouts;Soy sauce,pantry'],
+  ['Breakfast for dinner', 'Quick,Kid favorite', 'cake', 'Pancake mix,1 box,tj;Eggs,1 dozen,costco;Bacon,1 pack,costco;Berries,1 box,sprouts;Maple syrup,pantry']
+].map(([n, t, k, a]) => ({n, t, k, g: g(a)}));

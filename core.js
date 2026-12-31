@@ -98,6 +98,11 @@ export const dueText = n => n < 0 ? pl(-n, 'day') + ' overdue' : n === 0 ? 'Due 
 export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const onDay = (days, n) => !days || days.includes(n);
 export const dayText = days => !days ? 'Every day' : days === '12345' ? 'Weekdays' : days === '06' ? 'Weekends' : days.length === 1 ? dayNames[days] + 's' : [...days].map(d => dayNames[d].slice(0, 3)).join(', ');
+/* the web address in whatever was pasted; shopping apps often share a sentence with the link inside */
+export function linkOf(t = '') {
+  const m = /https?:\/\/[^\s<>"]+/i.exec(t) || /(?:^|\s)((?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"]*)?)(?=\s|$)/i.exec(t);
+  return !m ? '' : (m[1] ? 'https://' + m[1] : m[0]).replace(/[.,!)]+$/, '');
+}
 export const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 export const parentSizes = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Socks', 'Ring'];
 export const sizeNames = ['Shirt', 'Pants', 'Shoes', 'Jacket', 'Swimsuit', 'Socks'];

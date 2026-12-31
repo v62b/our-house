@@ -11,6 +11,7 @@ test('how many',()=>a.deepEqual([{},{x:2},{q:'3'},{q:'3',x:-1},{q:'1.5 lb',x:1},
 test('remembered notes',()=>{const w=(q,t)=>{const r=c.withNote({q},t);return [r.q,c.count(r)]};a.deepEqual([w('','brown'),w('3','brown'),w('1 lb','brown'),w('2',undefined)],[['brown',1],['brown',3],['1 lb, brown',1],['2',2]])});
 test('chore days',()=>{a.deepEqual(['','12345','06','2','135'].map(c.dayText),['Every day','Weekdays','Weekends','Tuesdays','Mon, Wed, Fri']);a.ok(c.onDay(undefined,3)&&c.onDay('3',3)&&!c.onDay('3',4))});
 test('no store named',()=>a.deepEqual(c.toShop([],[{n:'Rice',s:'any'},{n:'Salt',s:'pantry'}],n=>n==='Rice'?'tj':'vons').add.map(x=>x.n+x.s),['Ricetj','Saltvons']));
+test('links',()=>a.deepEqual(['https://a.co/d/1','Look at this! https://a.co/d/1.','amazon.com/dp/B0','www.target.com','javascript:alert(1)','ask Grandma','',undefined].map(c.linkOf),['https://a.co/d/1','https://a.co/d/1','https://amazon.com/dp/B0','https://www.target.com','','','','']));
 test('ordinals',()=>a.deepEqual([1,2,3,4,11,12,13,15,21,22,113].map(c.nth),['1st','2nd','3rd','4th','11th','12th','13th','15th','21st','22nd','113th']));
 test('birthdays',()=>{const f=new Date(2026,11,30,23,50);a.deepEqual(c.nextBirthday('2020-02-04',f),{n:36,age:7,d:'2027-02-04'});a.equal(c.nextBirthday('2020-12-30',f).n,0);a.equal(c.nextBirthday('2020-12-29',f).n,364)});
 test('upkeep and money',()=>{const f=new Date(2027,0,10);a.equal(c.dueIn({last:'2026-12-01',e:30},f),-10);a.equal(c.dueText(-1),'1 day overdue');a.equal(c.money(.1+.2),'$0.30');a.equal(c.money(-.5),'-$0.50')});

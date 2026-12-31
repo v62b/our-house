@@ -261,7 +261,7 @@ const X = {
     } catch { toast('You need a signal to make an invite code.'); $('dlg').close(); }
   },
   copy(e) { navigator.clipboard.writeText(`Join our family app: open ${location.origin + location.pathname}, add it to your Home Screen, create an account, and enter this code: ${e.c}`).then(() => { $('dlg').close(); toast('Copied. Paste it into a text.'); }, () => {}); },
-  update() { hush(); waiting?.postMessage('update'); }
+  update() { hush(); if (stale) location.reload(); else waiting?.postMessage('update'); }
 };
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-a],[data-go]'); if (!t) { if (ev.target === $('dlg')) $('dlg').close(); return; }
   if (t.dataset.go !== undefined) { if (!t.dataset.go) return; if (t.dataset.seg) seg = t.dataset.seg; if ($('dlg').open) $('dlg').close(); go(t.dataset.go); } else X[t.dataset.a]?.(t.dataset); });
@@ -273,15 +273,18 @@ document.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.ta
 document.addEventListener('input', e => { if (e.target.id === 'q') { query = e.target.value; render(); } });
 
 /* ---------- keep the app itself up to date ---------- */
-let waiting; if ('serviceWorker' in navigator) {
+// A new version goes in by itself when the app opens or is put away, but never while you are typing.
+let waiting, stale = false; if ('serviceWorker' in navigator) {
+  const typing = () => $('dlg').open || [...$('app').querySelectorAll('input,textarea')].some(x => x.id !== 'q' && x.value);
+  const fresh = () => { if (typing()) return; if (stale) location.reload(); else waiting?.postMessage('update'); };
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(r => {
-    const offer = w => { waiting = w; if (had) toast('A new version is ready', {act: ['update', 'Update'], stay: 1}); };
+    const offer = w => { waiting = w; if (had && performance.now() < 8000 && !typing()) fresh(); else if (had) toast('A new version is ready', {act: ['update', 'Update'], stay: 1}); };
     if (r.waiting) offer(r.waiting);
     r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) fresh(); else r.update().catch(() => {}); });
   }).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { stale = true; fresh(); } });
 }
 if (db.ready) db.start(soon);
 render();

@@ -24,6 +24,11 @@ export function orderFrom(text) {
   return text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 200);
 }
 export const inOrder = (items, order = []) => { const at = new Map(order.map((n, i) => [n.toLowerCase(), i])), r = i => at.get(i.n.toLowerCase()) ?? order.length; return [...items].sort((a, b) => r(a) - r(b)); };
+/* how many to get. x is what the plus and minus buttons added, kept apart so two phones can both tap;
+   an amount that is only a number ("3") is the count it starts from */
+export const plain = q => /^\d{1,3}$/.test(q || '');
+export const count = i => Math.max(1, (plain(i.q) ? +i.q : 1) + (i.x || 0));
+
 /* the store's order after a drag: what is on screen (seq) goes as shown, and names that
    are not on the list today stay next to the neighbor they had */
 export function reorder(was, seq, moved) {

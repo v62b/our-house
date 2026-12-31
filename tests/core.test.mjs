@@ -12,6 +12,9 @@ test('remembered notes',()=>{const w=(q,t)=>{const r=c.withNote({q},t);return [r
 test('chore days',()=>{a.deepEqual(['','12345','06','2','135'].map(c.dayText),['Every day','Weekdays','Weekends','Tuesdays','Mon, Wed, Fri']);a.ok(c.onDay(undefined,3)&&c.onDay('3',3)&&!c.onDay('3',4))});
 test('no store named',()=>a.deepEqual(c.toShop([],[{n:'Rice',s:'any'},{n:'Salt',s:'pantry'}],n=>n==='Rice'?'tj':'vons').add.map(x=>x.n+x.s),['Ricetj','Saltvons']));
 test('links',()=>a.deepEqual(['https://a.co/d/1','Look at this! https://a.co/d/1.','amazon.com/dp/B0','www.target.com','javascript:alert(1)','ask Grandma','',undefined].map(c.linkOf),['https://a.co/d/1','https://a.co/d/1','https://amazon.com/dp/B0','https://www.target.com','','','','']));
+test('weekly and monthly chores come back',()=>{const w=(on,now)=>c.isDone({on,days:'w'},now),m=(on,now)=>c.isDone({on,days:'m'},now);
+ a.ok(w('2026-12-27','2027-01-02')&&w('2027-01-02','2027-01-02')&&!w('2027-01-02','2027-01-03')&&!w('','2027-01-03')&&w('2027-03-14','2027-03-20')&&!w('2027-03-13','2027-03-14'));
+ a.ok(m('2027-01-01','2027-01-31')&&!m('2026-12-31','2027-01-01')&&!m('2026-01-05','2027-01-05'));a.ok(c.isDone({on:'2027-01-01'},'2027-01-01')&&!c.isDone({on:'2027-01-01',days:'5'},'2027-01-02'));a.ok(!c.onDay('w',3)&&!c.onDay('m',3))});
 test('ordinals',()=>a.deepEqual([1,2,3,4,11,12,13,15,21,22,113].map(c.nth),['1st','2nd','3rd','4th','11th','12th','13th','15th','21st','22nd','113th']));
 test('birthdays',()=>{const f=new Date(2026,11,30,23,50);a.deepEqual(c.nextBirthday('2020-02-04',f),{n:36,age:7,d:'2027-02-04'});a.equal(c.nextBirthday('2020-12-30',f).n,0);a.equal(c.nextBirthday('2020-12-29',f).n,364)});
 test('upkeep and money',()=>{const f=new Date(2027,0,10);a.equal(c.dueIn({last:'2026-12-01',e:30},f),-10);a.equal(c.dueText(-1),'1 day overdue');a.equal(c.money(.1+.2),'$0.30');a.equal(c.money(-.5),'-$0.50')});

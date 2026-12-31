@@ -97,7 +97,14 @@ export const dueText = n => n < 0 ? pl(-n, 'day') + ' overdue' : n === 0 ? 'Due 
 /* a chore's days as digits, Sunday 0 to Saturday 6; nothing means every day */
 export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const onDay = (days, n) => !days || days.includes(n);
-export const dayText = days => !days ? 'Every day' : days === '12345' ? 'Weekdays' : days === '06' ? 'Weekends' : days.length === 1 ? dayNames[days] + 's' : [...days].map(d => dayNames[d].slice(0, 3)).join(', ');
+/* 'w' and 'm' are once a week or month, on any day. A tick lasts until the next Sunday or the 1st. */
+export const isLoose = days => days === 'w' || days === 'm';
+export function isDone(c, now) {
+  if (!c.on) return false;
+  if (c.days === 'm') return c.on.slice(0, 7) === now.slice(0, 7);
+  return c.days === 'w' ? c.on >= plus(now, -dt(now).getDay()) && c.on <= plus(now, 6 - dt(now).getDay()) : c.on === now;
+}
+export const dayText = days => !days ? 'Every day' : days === 'w' ? 'Any day this week' : days === 'm' ? 'Any day this month' : days === '12345' ? 'Weekdays' : days === '06' ? 'Weekends' : days.length === 1 ? dayNames[days] + 's' : [...days].map(d => dayNames[d].slice(0, 3)).join(', ');
 /* the web address in whatever was pasted; shopping apps often share a sentence with the link inside */
 export function linkOf(t = '') {
   const m = /https?:\/\/[^\s<>"]+/i.exec(t) || /(?:^|\s)((?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"]*)?)(?=\s|$)/i.exec(t);

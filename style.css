@@ -71,7 +71,6 @@ textarea{min-height:120px;resize:vertical}input::placeholder,textarea::placehold
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:8px 15px;border-radius:12px;background:var(--b5);color:var(--lit);font-weight:500}
 .chip[aria-pressed=true]{background:var(--b1);color:#fff}
-.sides{display:flex;gap:22px;margin:-10px 0 8px}.sides button{min-height:44px;font-weight:600;font-size:17px;color:#c9d6ff}.sides [aria-pressed=true]{color:#fff;text-decoration:underline 3px;text-underline-offset:8px}
 .kidbar{display:flex;align-items:center;gap:4px;margin:0 -12px 22px 0}
 .who{display:flex;flex:1;min-width:0;gap:4px;padding:5px;border-radius:20px;background:#0b299f;overflow-x:auto;scrollbar-width:none}
 .who button{flex:1 0 0;min-width:max-content;min-height:54px;padding:0 16px;border-radius:15px;text-align:center;font:400 23px/1.1 'Young Serif',serif;color:#c9d6ff}
